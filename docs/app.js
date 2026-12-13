@@ -1,3 +1,5 @@
+import {settings,darkView,audioActions,disposeRecording,recordModal} from './listen.js'
+let dark=false
 import {lab,bindLab,preset,resetLab,compareGraph,fromPrompt,experiment} from './lab.js'
 import {stepsOf} from './compose.js'
 import {plan,stats,reviewBody,taskForm,csv,due,advice,when} from './planner.js'
@@ -282,7 +284,7 @@ function speak(lines,onEnd){
  }
  step()
 }
-function readQuestion(){silence();speak([session.row[0]])}
+function readQuestion(){silence();speak([device==='watch'&&session.mode==='spell'?session.row[1]:session.row[0]])}
 function skip(delta){
  silence()
  if(session.result!==null){next();return}
@@ -298,15 +300,18 @@ function play(intro=false,round=0){
  if(session.result!==null){next();if(session.end)return}
  if(playback){silence();render();return}
  const bear=device==='bear',r=session.row
- const lines=bear&&intro?['我是小满，我们一起练一会儿。',300]:[]
- lines.push(r[0],bear?3500:2300,r[1])
+ const lines=bear&&intro?['我是小满。'+({words:'听完单词，试着读一遍。',poem:'我读上句，你来接下句。',math:'我来出题，你来心算。',cards:'听完问题，在心里想一想。'}[active().type]),300]:[]
+ for(let i=1;i<(p.audio?.repeat||1);i++)lines.push(r[0],700)
+ lines.push(r[0],p.audio?.gap?p.audio.gap*1000:bear?3500:2300,r[1])
  if(bear&&active().type==='words')lines.push(500,r[0])
- playback=true;render()
+ session.reveal=false;playback=true;render()
  speak(lines,()=>{
-  session.reveal=true;render()
+  session.reveal=true
+  p.listens??=[];p.listens.push({day:today(),deck:active().deck,device})
+  p.listens=p.listens.slice(-3000);save();render()
   speechTimer=setTimeout(()=>{
    playback=false
-   if(round>=4||session.queue||session.step>0||round+1>=pool({...active(),mode:session.mode},p).length){render();toast('跟读结束，可以回到平板做题。');return}
+   if(round+1>=(p.audio?.total||5)||session.queue||session.step>0||round+1>=pool({...active(),mode:session.mode},p).length){render();toast('跟读结束，可以回到平板做题。');return}
    skip(1);play(false,round+1)
   },1800)
  })
@@ -337,12 +342,13 @@ function quiet(){
  return `<h1>小满陪你学</h1><p>选一段时间专心学习。小满会在开始和结束时提醒你。</p>
  <div class="tabs">${[5,10,15].map(m=>btn('minutes:'+m,m+' 分钟',focusDuration===m*60?'soft':'')).join('')}</div>
  <strong id="clock">${focusClock()}</strong>
- <div class="grades">${btn('focus',icon(focusEnd?'pause':'play')+(focusEnd?'暂停':remaining===focusDuration?'开始陪学':remaining?'继续':'再来一次'),'primary')}${btn('resetFocus','重置','text')}</div>`
+ <div class="grades">${btn('focus',icon(focusEnd?'pause':'play')+(focusEnd?'暂停':remaining===focusDuration?'开始陪学':remaining?'继续':'再来一次'),'primary')}${btn('resetFocus','重置','text')}</div><div class="listenActions">${btn('dark',icon('moon',16)+'黑屏陪学','text')}</div>`
 }
 function listening(){
  const bear=device==='bear'
  const a=active(),{row,reveal,end,result}=session
  const quietMode=bear&&companion,playing=quietMode?focusEnd:playback
+ if(dark&&!end)return darkView(playing,quietMode,focusClock())
  const toggle=playing?'pause':'play',label=playing?'暂停':'播放'
  const player=bear?`<div class="toy ${playback?'talking':''}"><img src="art/bear.svg" alt="系着绿色围巾的玩偶音响小满">${ib(quietMode?'focus':'play',toggle,'按小满的肚子'+label,'belly')}</div>`:
  `<div class="sound ${playback?'playing':''}">${icon('headphones',92)}<div class="wave">${Array.from({length:39},(_,i)=>`<i style="height:${9+Math.abs(Math.sin(i*1.63)*Math.cos(i*.33))*45}px;animation-delay:-${i*.08}s"></i>`).join('')}</div></div>`
@@ -350,10 +356,10 @@ function listening(){
  <div class="deviceInfo"><div class="date">${icon(bear?'paw-print':'headphones')}${bear?'玩偶音响':'耳机'}预览</div>
  ${bear?`<div class="tabs companion">${btn('follow','语音跟读',companion?'':'soft')}${btn('quiet','安静陪学',companion?'soft':'')}</div>`:''}
  ${quietMode?quiet():end?finish():`<h1>${bear?'小满陪你学':'随身听练'}</h1>
- <p>${bear?'按一下小满的肚子，听一听，再跟着说。':'先听题目，想好答案后再核对。'}每次最多 5 题。</p>
- ${chooser()}<div class="caption" aria-live="polite">${esc(row[0])} <small>${reveal||result!==null?esc(row[1]):playback?'留点时间，自己试试':'准备跟读'}</small></div>
+ <p>${bear?'按一下小满的肚子，听一听，再跟着说。':'先听题目，想好答案后再核对。'}每次最多 ${p.audio?.total||5} 题。</p>
+ ${chooser()}<div class="caption" aria-live="polite">${p.audio?.blind&&!reveal&&result===null?'听一听':esc(row[0])} <small>${reveal||result!==null?esc(row[1]):playback?'留点时间，自己试试':'准备跟读'}</small></div>
  <div class="transport">${ib('prev','skip-back','上一题')}${ib('play',toggle,label,'primary')}${ib('forward','skip-forward','下一题')}${ib('replay','rotate-ccw','重新听本题')}</div>
- ${btn('device:tablet','在平板上答题'+icon('arrow-right',17),'text')}</div>`}</div>`
+ ${audioActions()}${btn('device:tablet','在平板上答题'+icon('arrow-right',17),'text')}</div>`}</div>`
 }
 function render(){
  const view=device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,library:()=>library(p,libraryTab),stats:()=>stats(p,recordFilter),plan:()=>plan(p,dayOffset),lab:()=>lab(p)}[page]
@@ -364,7 +370,7 @@ function render(){
  if($('#answer'))$('#answer').elements.word.focus({preventScroll:true})
 }
 function go(mode,section='home'){
- stopFocus();silence();dialog.close()
+ dark=false;stopFocus();silence();dialog.close()
  device=mode;page=section
  if(mode==='tablet'&&section!=='continue')session=null
  if(section==='continue')page='home'
@@ -395,7 +401,7 @@ function handle(action,id){
   case 'switch':changeStudent(+id);break
   case 'add':modal('新建学习空间',`<form id="new"><label>昵称<input name="name" required maxlength="6" placeholder="用昵称就好"></label><label>年级<input name="grade" required maxlength="8" value="七年级"></label><div class="actions"><button class="primary">创建</button></div></form>`);break
   case 'clear':confirmAction('清空当前学生的练习记录？','empty','清空后，进度和错题会一起重置。应用及词表会保留。');break
-  case 'empty':p.logs=[];p.focus=[];save();go('tablet');break
+  case 'empty':p.logs=[];p.focus=[];p.listens=[];save();go('tablet');break
   case 'close':dialog.close();break
   case 'lab':resetLab(id);render();break
   case 'compare':compareGraph();render();break
@@ -492,11 +498,15 @@ function handle(action,id){
   case 'read':readQuestion();break
   case 'reveal':session.reveal=true;render();break
   case 'play':if(session.end)begin(active());play(true);break
+  case 'dark':dark=true;render();break
+  case 'bright':dark=false;render();break
+  case 'record':silence();render();recordModal(session.row,modal,readQuestion);break
+  case 'listenOptions':silence();render();modal('听练设置',settings(p));break
   case 'startFocus':companion=true;go('bear','continue');break
   case 'quiet':case 'follow':stopFocus();silence();companion=action==='quiet';render();break
   case 'focus':focus();break
   case 'minutes':case 'resetFocus':stopFocus();silence();if(id)focusDuration=+id*60;remaining=focusDuration;render();break
-  case 'replay':silence();play(false,4);break
+  case 'replay':silence();play(false,100);break
   case 'forward':case 'prev':{
    const was=playback;skip(action==='prev'?-1:1);if(was)play();break
   }
@@ -517,6 +527,7 @@ document.addEventListener('submit',e=>{
    p.notes??={};p.notes[currentItem()]={...itemData(),text:data.text.trim()};save();dialog.close()
    $('[data-act="note"]').innerHTML=icon('notebook-pen',16)+'查看笔记';toast('已保存到知识库');break
   }
+  case 'listeningPrefs':p.pace=+data.pace;p.audio={gap:+data.gap,total:+data.total,repeat:+data.repeat,blind:!!data.blind};commit();break
   case 'labName':p.experiments??=[];p.experiments.unshift({...experiment(),name:data.name.trim()});commit();toast('已保存到下方的「我的实验」');break
   case 'task':{
    p.tasks??=[]
@@ -550,10 +561,20 @@ document.addEventListener('submit',e=>{
 })
 dialog.addEventListener('click',e=>{if(e.target===dialog&&e.clientX<dialog.getBoundingClientRect().left)dialog.close()})
 window.addEventListener('hashchange',route)
-dialog.addEventListener('close',()=>{document.body.append($('#toast'));if(!session&&!playback)silence()})
-window.addEventListener('pagehide',()=>{silence();stopFocus()})
+dialog.addEventListener('close',()=>{disposeRecording();document.body.append($('#toast'));if(!session&&!playback)silence()})
+window.addEventListener('pagehide',()=>{disposeRecording();silence();stopFocus()})
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&!dialog.open){silence();if(device!=='tablet')render()}
+ if(e.key==='Escape'&&!dialog.open){dark=false;silence();stopFocus();if(device!=='tablet')render()}
+ if(dialog.open||e.altKey||e.ctrlKey||e.metaKey||['TEXTAREA','INPUT','SELECT'].includes(e.target.tagName))return
+ if(['bear','audio'].includes(device)&&session&&!session.end){
+  const quiet=device==='bear'&&companion
+  if(e.key===' '&&!e.repeat&&e.target.tagName!=='BUTTON'){e.preventDefault();handle(quiet?'focus':'play')}
+  if(!quiet&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();handle(e.key==='ArrowLeft'?'prev':'forward')}
+ }
+ if(device==='tablet'&&session&&session.result===null&&/^[1-4a-d]$/i.test(e.key)){
+  const n=Number(e.key)||e.key.toLowerCase().charCodeAt(0)-96
+  document.querySelectorAll('.answers button')[n-1]?.click()
+ }
  if(e.key==='Enter'&&!dialog.open&&document.activeElement===document.body&&session?.result!=null&&!session.end&&device==='tablet')next()
 })
 route()

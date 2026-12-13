@@ -83,7 +83,7 @@ export function stats(p,filter='all'){
  const focus=(p.focus||[]).filter(s=>s.day===today()).reduce((sum,s)=>sum+s.minutes,0)
  const {n,rate,good}=metrics(list)
  return head('学习记录',btn('exportCSV',icon('download',17)+'导出记录','soft'))+
- `<div class="panel stats">${[['今日答题',n],['答对',good],['正确率',rate],['专注分钟',focus]].map(([k,v])=>`<div>${k}<strong>${v}</strong></div>`).join('')}</div>
+ `<div class="panel stats">${[['今日答题',n],['答对',good],['正确率',rate],['听练题数',(p.listens||[]).filter(l=>l.day===today()).length],['专注分钟',focus]].map(([k,v])=>`<div>${k}<strong>${v}</strong></div>`).join('')}</div>
  <div class="split"><section class="panel"><div class="title"><h2>近七天练习</h2><small class="legend"><i></i>答对<i></i>答错</small></div>${bars(p.logs)}</section>
  <div class="panel recommend"><h2>${icon('lightbulb')}下一步建议</h2><p>${tip}</p>${btn(action,label+icon('arrow-right',16),'primary')}</div></div>
  <div class="panel"><div class="title"><h2>各项练习</h2>${btn('page:plan','学习计划'+icon('chevron-right',15),'text')}</div>
