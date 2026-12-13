@@ -340,3 +340,18 @@ button:disabled{opacity:.65;cursor:default}
 .watchFace>strong{font-size:21px}
 .deviceInfo .caption{overflow-wrap:anywhere}
 @media(max-width:720px){.stats{font-size:11px;justify-content:space-between;padding-inline:12px}.listenActions{margin-top:9px}}
+.wordmark{display:grid;gap:3px;text-align:left;font-family:Inter,"Helvetica Neue",Arial,sans-serif}
+.wordmark strong{display:flex;font-size:1.24em;line-height:.92;font-weight:800;letter-spacing:.08em}
+.wordmark strong span:first-child{color:var(--accent)}
+.wordmark small{font-size:.55em;line-height:1;font-weight:600;letter-spacing:.16em;color:#526e66}
+@media(prefers-reduced-motion:no-preference){
+ .launch .wordmark strong span:first-child{animation:moveAI 1s ease-in-out}
+ .launch .wordmark strong span:last-child{animation:moveL 1s ease-in-out}
+ @keyframes moveAI{0%,25%{transform:translateX(.7em)}85%,100%{transform:none}}
+ @keyframes moveL{
+  0%,25%{transform:translateX(-1.17em)}
+  45%{transform:translate(-1.17em,-.25em);opacity:0}
+  65%{transform:translate(0,-.25em);opacity:0}
+  90%,100%{transform:none}
+ }
+}

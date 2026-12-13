@@ -34,9 +34,14 @@ function modal(title,body){
 }
 const date=()=>new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'}).format(new Date()).replace('星期',' · 星期')
 const greeting=()=>{const h=new Date().getHours();return h<6?'你好':h<12?'上午好':h<14?'中午好':h<18?'下午好':'晚上好'}
+function brand(){
+ const wordmark='<span class="wordmark"><strong>S<span>AI</span><span>L</span></strong><small>by SLAI</small></span>'
+ return btn('home','<img src="art/mark.svg?v=sail" width="36" alt="">'+wordmark,
+  root.childElementCount?'brand':'brand launch','aria-label="SAIL by SLAI · 学习首页"')
+}
 function header(){
  return `<header><div class="bar">
- ${btn('home','<img src="art/mark.svg" width="36" alt="">知序学习','brand')}
+ ${brand()}
  <nav>${Object.entries(pages).map(([k,v])=>btn('page:'+k,v,'',page===k&&device==='tablet'&&!session?'aria-current="page"':'')).join('')}</nav>
  <div class="devices" aria-label="设备预览">${Object.entries(devices).map(([k,[i,v]])=>btn('device:'+k,icon(i,17)+v,'',`aria-pressed="${device===k}" title="${v}预览"`)).join('')}</div>
  ${btn('profile',`<span class="avatar">${esc(p.name.slice(-1))}</span><span>${esc(p.name)}</span>${icon('chevron-down',15)}`,'profile','aria-label="切换学生或设置"')}
@@ -426,7 +431,7 @@ function handle(action,id){
   case 'notesTab':libraryTab='notes';go('tablet','library');break
   case 'quick':modal('只练 5 题',p.apps.map(x=>btn('five:'+x.id,icon(types[x.type].icon)+esc(x.name)+icon('chevron-right'),'person')).join(''));break
   case 'five':dialog.close();begin(a,a.mode,null,5);window.scrollTo(0,0);break
-  case 'exportCSV':download(csv(p),'知序学习记录-'+today()+'.csv','text/csv;charset=utf-8');break
+  case 'exportCSV':download(csv(p),'SAIL-学习记录-'+today()+'.csv','text/csv;charset=utf-8');break
   case 'study':dialog.close();begin(a);window.scrollTo(0,0);break
   case 'alt':
    if(['poem','cards'].includes(a.type)){device='audio';history.replaceState(null,'','#audio');begin(a)}

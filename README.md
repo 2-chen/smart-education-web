@@ -1,4 +1,4 @@
-# 知序学习
+# SAIL by SLAI
 
 [在线预览](https://zhichao-chang.github.io/smart-education-web/) · [手表](https://zhichao-chang.github.io/smart-education-web/#watch) · [耳机](https://zhichao-chang.github.io/smart-education-web/#audio)
 
