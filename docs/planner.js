@@ -1,5 +1,5 @@
 import {btn,ib,icon,esc,select,head,empty} from './ui.js'
-import {periods,today,reviewSchedule,types,count,modeLabel,dateDiff,logs,mistakes} from './model.js'
+import {periods,today,reviewSchedule,types,count,modeLabel,dateDiff,logs,mistakes} from './model.js?v=commons1'
 const days=['日','一','二','三','四','五','六']
 export const due=(p,a,offset=0)=>reviewSchedule(p,a).filter(r=>r.due<=offset)
 const dayName=d=>['今天','明天','后天'][d]||'周'+days[new Date(today(d)+'T12:00').getDay()]

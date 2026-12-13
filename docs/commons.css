@@ -1,0 +1,101 @@
+.createTools,.shelfTools,.tag,.shelfFoot,.pages,.growth,.shelfCard small{display:flex;gap:8px;align-items:center}
+.createTools .soft{font-size:13px;padding:0 12px;min-height:35px}
+.materials{margin:15px 0;color:var(--accent)}
+.materialRow{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
+.materialRow input:last-child{grid-column:1/-1}
+#config .preview{margin-top:12px}
+#modify{margin:12px 0}
+#modify input{flex:1}
+#modify+.text{color:var(--accent);font-size:13px}
+#generate .primary:disabled{opacity:.5}
+.commonsHead{
+ background:radial-gradient(ellipse 46% 140% at 85% 95%,#decaef,transparent),linear-gradient(110deg,#fff 1%,#ffedf7 58%,#f4e8ff);
+ border-radius:26px;position:relative;padding:35px 44px;overflow:hidden;isolation:isolate;border:1px solid #fff
+}
+.commonsHead h1{font-size:clamp(28px,3vw,39px);margin-top:8px}
+.commonsHead p{font-size:15px;margin:8px 0 22px}
+.commonsHead .date{color:var(--accent);font-weight:700;letter-spacing:.16em;font-size:12px}
+.orbit{position:absolute;right:4%;width:40%;top:0;height:100%;display:grid;place-items:center;z-index:-1}
+.orbit::after,.orbit::before{content:"";position:absolute;width:100%;height:74%;border-radius:50%;border:1.5px solid #fffc;transform:rotate(-19deg);z-index:-2}
+.orbit::after{width:77%;transform:rotate(33deg);opacity:.7}
+.orbit .planet{width:85%;position:absolute;filter:drop-shadow(0 16px 16px #86378826)}
+.orbit>svg:not(.planet){position:absolute;color:#a04b9e;background:#fffd;box-sizing:content-box;padding:15px;box-shadow:0 8px 28px #813c8d20;border-radius:19px;left:9%;top:48%;transform:rotate(-14deg)}
+.orbit>svg:nth-child(3){top:12%;left:78%;transform:rotate(14deg);color:#cf548e}
+.orbit>svg:nth-child(4){top:69%;left:73%;transform:rotate(9deg);color:#8052ac}
+.shelfTools{justify-content:space-between;margin:24px 0 18px}
+.shelfTools select{width:auto;min-width:106px;font-size:14px;padding:8px}
+.shelfTools .tabs button{flex:none;padding:0 18px}
+.shelfTools .tabs .soft{background:#eeddf1}
+.shelfGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.shelfCard.panel{padding:20px 24px;margin:0}
+.tag{font-size:13px;color:#913780;font-weight:600}
+.shelfCard .text,.recipe .text{font-size:13px;margin-right:-12px;padding:0 12px}
+.openRecipe{align-items:start;flex-direction:column;padding:10px 0 20px;width:100%;gap:7px;overflow-wrap:anywhere;text-align:left}
+.openRecipe strong{font-size:21px;line-height:1.4;font-weight:650}
+.openRecipe span{font-weight:500;font-size:14px;color:var(--muted)}
+.openRecipe+.title{border-top:1px solid var(--line);padding-top:8px}
+.shelfCard .title .text,.recipe .chosen,.shelfCard .chosen{color:var(--accent)}
+.chosen svg{fill:#f1b4d4}
+.shelfCard .title:first-child .text:not(.chosen){color:var(--muted)}
+.matched{font-size:13px;color:var(--accent);margin-top:6px}
+.shelfFoot,.pages{font-size:13px;color:var(--muted);margin:28px auto;justify-content:center}
+.recipe p{margin:5px 0 14px}
+.recipe .note{display:grid}
+.recipe .actions{justify-content:space-between;margin:15px 0}
+.recipe h3{font-size:15px;margin:20px 0 8px}
+.branches{margin:0 0 10px 7px;padding-left:18px;border-left:2px solid #e3cfe8}
+.branches button{justify-content:start;text-align:left;margin:3px 0;position:relative;min-height:36px;padding:6px 9px;font-size:13px;flex-wrap:wrap}
+.branches button::before{content:"";position:absolute;left:-24px;top:13px;border-radius:100%;width:10px;height:10px;background:#d5b8da}
+.branches button.current{color:var(--accent);background:var(--wash)}
+.branches button.current::before{background:var(--accent)}
+.growth{flex-direction:column;gap:0;margin:-10px auto 12px}
+.growth .planet{width:130px}
+.growth~.question{padding:16px 0}
+@media(min-width:961px) and (max-width:1280px){
+ .bar{gap:14px;padding:0 15px}nav{gap:12px}nav button{font-size:13px}.devices button{padding:6px 8px}.profile>span:nth-child(2){display:none}
+}
+@media(min-width:961px) and (max-width:1030px){nav{gap:9px}.devices{gap:0}.devices button{padding:6px;gap:4px}.profile{gap:4px}}
+@media(max-width:1000px){
+ .shelfGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .commonsHead{padding:28px}
+ .orbit{right:0}
+ .orbit>svg:not(.planet){padding:9px;border-radius:13px}
+ .links button{gap:4px;font-size:12px}
+ .examples{flex-wrap:wrap}
+}
+@media(max-width:720px){
+ .shelfGrid{grid-template-columns:1fr;gap:14px}
+ .shelfTools .tabs{gap:1px}
+ .shelfTools .tabs button{padding:0 9px;font-size:13px}
+ .shelfTools select{min-width:0;font-size:13px;padding:7px 3px}
+ .commonsHead{padding:22px 20px}
+ .commonsHead h1{font-size:24px}
+ .commonsHead p{width:63%;font-size:13px}
+ .orbit{width:47%;right:-7%;top:10%}
+ .orbit .planet{width:107%}
+ .orbit>svg:not(.planet){display:none}
+ .createTools .soft{font-size:12px;padding:0 6px}.createTools{gap:3px}
+ .createTools .text{font-size:12px;padding:0 4px}
+ .creator .title{flex-wrap:wrap;gap:4px}
+ nav{gap:16px}
+ nav button{font-size:13px}
+ .links button{font-size:12px}
+ .recipe .actions{gap:0}
+ .recipe .actions button{padding:0 9px}
+ .growth .planet{width:102px}
+}
+@media(max-width:390px){.createTools svg,.links svg{display:none}.shelfTools .tabs button{padding:0 7px}.shelfTools{gap:4px}}
+.orbit .planet{height:105%}
+dialog:has(#config){width:min(calc(100% - 28px),570px)}
+#config .basics:has(label:only-child){grid-template-columns:1fr}
+#config .actions{position:sticky;bottom:-30px;padding:12px 0 2px;margin-top:10px;background:white;box-shadow:0 -10px 16px #fff}
+#config .actions button:not(.primary){padding:0 9px}
+#config .rules{margin-top:10px}
+#config label{margin-top:10px}
+#config select,#config input{padding:9px}
+#config input[type=checkbox]{padding:0}
+@media(max-width:720px){#config .actions{bottom:-22px}#config input,#config select{font-size:14px}.fields{gap:10px}}
+@media(min-width:961px) and (max-width:1280px){.profile{margin-left:0}}
+#config .preview small+small{color:var(--accent)}
+.deviceInfo .transport+.grades{margin-top:12px}
+.branches .difference{width:100%;font-size:12px;color:var(--muted);line-height:1.7;font-weight:400;text-align:left}

@@ -1,6 +1,6 @@
-import {classify,pipeline} from './compose.js'
+import {classify,pipeline} from './compose.js?v=commons1'
 export const types = {
-  words: { subject:'英语', icon:'languages', name:'每日单词', modes:{meaning:'看词选义', spell:'中文拼写', listen:'听音辨义', dict:'单词听写'}, unit:'词' },
+  words: { subject:'英语', icon:'languages', name:'每日单词', modes:{meaning:'看词选义', spell:'中文拼写', listen:'听音辨义', dict:'单词听写',cloze:'例句填词'}, unit:'词' },
   poem: { subject:'语文', icon:'scroll-text', name:'古诗接龙', modes:{line:'接下一句', recall:'填空背诵'}, unit:'句' },
   cards: { subject:'记忆卡', icon:'layers', name:'知识闪卡', modes:{flip:'翻卡自测',pick:'选择练习',write:'填写答案'},unit:'张' },
   math: { subject:'数学', icon:'calculator', name:'口算训练', modes:{times:'乘法', plus:'加法', minus:'减法', divide:'除法'}, unit:'题' }
@@ -73,6 +73,24 @@ flower 花`.split('\n').map(s=>s.split(' '))},
  ]},
  daily:{name:'日常表达',type:'words',rows:[
  ['morning','早晨','Good morning, Lily.'],['welcome','欢迎','Welcome to our school.'],['breakfast','早餐','We eat breakfast together.'],['friend','朋友','He is my best friend.'],['family','家庭','My family lives here.'],['happy','快乐的','I am happy to see you.'],['busy','忙碌的','It is a busy day.'],['help','帮助','Can you help me?'],['learn','学习','We learn from each other.'],['remember','记住','Remember to take your key.'],['listen','听','Listen to the rain.'],['speak','说话','Please speak slowly.'],['enjoy','享受','I enjoy reading.'],['visit','拜访','We visit our cousins.'],['share','分享','Let us share this apple.'],['together','一起','We walk home together.'],['tomorrow','明天','See you tomorrow.'],['travel','旅行','I travel by train.'],['before','在……之前','Read before you sleep.'],['after','在……之后','We play after school.']
+ ]},
+ earth:{name:'五上 Unit 6 · 保护地球',type:'words',rows:[
+  ['smoke','烟','There is smoke above the city.'],
+  ['dirty','脏的','My shoes are dirty after the walk.'],
+  ['rubbish','垃圾','Please put the rubbish in the bin.'],
+  ['recycle','回收利用','We recycle paper at school.'],
+  ['reduce','减少','How can we reduce waste?'],
+  ['natural resources','自然资源','Water and wood are natural resources.'],
+  ['call','把……叫做','We call this place our green classroom.'],
+  ['wood','木材','This desk is made of wood.'],
+  ['land','土地','Some animals live on land.'],
+  ['why','为什么','Why do we need trees?'],
+  ['clean','干净的','The air is clean here.'],
+  ['hurt','伤害','Plastic bags can hurt birds.'],
+  ['factory','工厂','My uncle works in a toy factory.'],
+  ['near','在……附近','There is a park near my home.'],
+  ['those','那些','Those trees are very old.'],
+  ['turn off','关掉','Please turn off the lights.']
  ]},
  numbers:{name:'百以内口算',type:'math'}
 }
@@ -160,14 +178,14 @@ function number(str){
 export function parse(text,base){
  const s=text.trim().replaceAll('两','二').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248))
  const inferred=classify(s)
- let t=/卡片|闪卡|问答卡|记忆卡|地理/.test(s)?'cards':/单词|英文|英语|拼写|听写|自然|天气|校园|词汇|背词|听力|听音|日常表达/.test(s)?'words':/古诗|诗词|唐诗|接龙|背诵|诗句/.test(s)?'poem':/口算|数学|[加减乘除]法|九九/.test(s)?'math':base?.type||inferred?.type
+ let t=/卡片|闪卡|问答卡|记忆卡|地理/.test(s)?'cards':/单词|英文|英语|拼写|听写|例句填|语境填|自然|天气|校园|词汇|背词|听力|听音|日常表达/.test(s)?'words':/古诗|诗词|唐诗|接龙|背诵|诗句/.test(s)?'poem':/口算|数学|[加减乘除]法|九九/.test(s)?'math':base?.type||inferred?.type
  if(!t || (base&&base.type!==t))return null
  const app=base?{...base}:makeApp(t)
  let changed=false
  const quantity=s.replace(/(?:做|创建|开发|新建|生成|想要|需要|设计|定制|给我)一(?:个|款)/g,'').replace(/(?:错题|错词)?(?:间隔|隔)[一二三四五六七八九十0-9]+道?题/g,'')
  const match=quantity.match(/(?:每天|每日|一天|每次|题量|改为|改成|每组|一天练)\D{0,8}?([零一二三四五六七八九十\d]+)\s*(?:个|道|题|首|句|词|次|张|组|$)/)||quantity.match(/([零一二三四五六七八九十\d]+)\s*(?:个|道|题|首|句|词|次|张|组)/)
  if(match){app.goal=Math.max(1,Math.min(50,number(match[1])||1));changed=true}
- const modes={cards:[['flip',/翻卡|自测/],['pick',/选择/],['write',/填写|默写|填空/]],words:[['dict',/听写|听音拼写/],['spell',/拼写|拼读/],['listen',/听力|听音|听单词/],['meaning',/选义|选择|词义|认词/]],poem:[['recall',/填空|默写/],['line',/接龙|接句|下句|下一句/]],math:[['times',/乘|九九/],['plus',/加法/],['minus',/减法/],['divide',/除法/]]}
+ const modes={cards:[['flip',/翻卡|自测/],['pick',/选择/],['write',/填写|默写|填空/]],words:[['cloze',/例句填空|例句填词|语境填空|语境填词|句子填空/],['dict',/听写|听音拼写/],['spell',/拼写|拼读/],['listen',/听力|听音|听单词/],['meaning',/选义|选择|词义|认词/]],poem:[['recall',/填空|默写/],['line',/接龙|接句|下句|下一句/]],math:[['times',/乘|九九/],['plus',/加法/],['minus',/减法/],['divide',/除法/]]}
  const steps=pipeline(s,t)
  const mode=steps[0]||modes[t].find(([,re])=>re.test(s))?.[0]||(!base&&inferred?.type===t?inferred.mode:null)
  if(mode){app.steps=steps;app.mode=mode;changed=true}
@@ -185,8 +203,21 @@ export function parse(text,base){
  const gap=s.match(/(?:间隔|隔)([一二三四五六七八九十0-9]+)道?题/)
  if(gap){app.interval=Math.min(10,Math.max(1,number(gap[1])));app.adaptive=true;changed=true}
  if(/错题|错词|顺序/.test(s)){app.adaptive=!/顺序|不要|关闭|取消/.test(s);changed=true}
- if(!base)app.name=t==='words'?({spell:'单词拼写',dict:'每日听写',listen:'单词听力',meaning:'每日单词'}[app.mode]):t==='poem'&&app.mode==='recall'?'古诗填空':t==='math'?types.math.modes[app.mode]+'口算':app.name
+ if(!base)app.name=t==='words'?({spell:'单词拼写',cloze:'例句填词',dict:'每日听写',listen:'单词听力',meaning:'每日单词'}[app.mode]):t==='poem'&&app.mode==='recall'?'古诗填空':t==='math'?types.math.modes[app.mode]+'口算':app.name
  const name=s.match(/(?:取名|叫做|命名为|名字叫)[“「]?([^，。！？”」]{1,16})/)
  if(name){app.name=name[1];changed=true}
  return base&&!changed?null:app
+}
+
+export function blankSentence([word,meaning,sentence]){
+ if(!sentence||!word)return meaning
+ const key=word.toLowerCase(),text=sentence.toLowerCase()
+ let pos=text.indexOf(key)
+ while(pos!==-1){
+  if(!/[a-z]/.test(text[pos-1]||'')&&!/[a-z]/.test(text[pos+key.length]||'')){
+   return sentence.slice(0,pos)+'_____'+sentence.slice(pos+word.length)+' · '+meaning
+  }
+  pos=text.indexOf(key,pos+1)
+ }
+ return meaning
 }
