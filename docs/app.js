@@ -1,24 +1,28 @@
+import {current,parseSchedule,normalize} from './bell.js?v=school1'
+import {weekly,schoolDay,lockView,classBanner,timetableRow,editor,readSchedule,importForm,sample as sampleGrid} from './timetable.js?v=school1'
+import {scanForm,scan,local,mistakeForm,readPaperText,addMistakes} from './capture.js?v=school1'
+import {readFile} from './importer.js?v=school1'
 import {settings,darkView,audioActions,disposeRecording,recordModal} from './listen.js'
-import {games} from './games.js?v=courses1'
-import {book,entries,practiceApp,familyModal,report,exportReport,receive} from './mistake-book.js?v=courses1'
+import {games} from './games.js?v=school1'
+import {book,entries,practiceApp,familyModal,report,exportReport,receive} from './mistake-book.js?v=school1'
 let dark=false,bookTab='all',bookTopic='all',pendingReport
-import {setup,commons,planet,publishForm,details,shareLink,ideas} from './commons.js?v=courses1'
-import {unique,output,focusOptions,scenes,contexts,planText,recipe,createLocal,priorityRows,titleOf,snapshot,unpack} from './recipes.js?v=courses1'
+import {setup,commons,planet,publishForm,details,shareLink,ideas} from './commons.js?v=school1'
+import {unique,output,focusOptions,scenes,contexts,planText,recipe,createLocal,priorityRows,titleOf,snapshot,unpack} from './recipes.js?v=school1'
 let shelfTab='all',subject='all',offset=0,canGenerate=false,generated
 const shared=id=>state.shelf.find(x=>x.id===id&&!x.hidden)
 const shelfView=()=>commons(state,p,shelfTab,subject,offset)
 
-import {lab,bindLab,preset,resetLab,compareGraph,fromPrompt,experiment} from './lab.js?v=courses1'
-import {stepsOf} from './compose.js?v=courses1'
-import {plan,stats,reviewBody,taskForm,csv,due,advice,when} from './planner.js?v=courses1'
+import {lab,bindLab,preset,resetLab,compareGraph,fromPrompt,experiment} from './lab.js?v=school1'
+import {stepsOf} from './compose.js?v=school1'
+import {plan,stats,reviewBody,taskForm,csv,due,advice,when} from './planner.js?v=school1'
 import {download} from './ui.js'
 let flow=[],dayOffset=0,recordFilter='all'
-import {library,filterRows,showImport,inspectBody} from './library.js?v=courses1'
+import {library,filterRows,showImport,inspectBody} from './library.js?v=school1'
 import {extract} from './importer.js'
 let libraryTab='decks',editDeckID=null,inspectID=null
 import {btn,ib,icon,esc,select,head,empty} from './ui.js'
-import {startCourses,front,source,courseType,courseApp,setCourses,textbookForm,matchesCourse} from './courses.js?v=courses1'
-import {decimalMethod,sameNumber,blankSentence,reviewSchedule,periods,styles,orders,modeLabel,types,decks,today,makeApp,seed,record,count,mistakes,nextRow,pool} from './model.js?v=courses1'
+import {bindShelf,startCourses,front,source,courseType,courseApp,setCourses,textbookForm,matchesCourse} from './courses.js?v=school1'
+import {mathModes,decimalMethod,sameNumber,blankSentence,reviewSchedule,periods,styles,orders,modeLabel,types,decks,today,makeApp,seed,record,count,mistakes,nextRow,pool} from './model.js?v=school1'
 const $=s=>document.querySelector(s), root=$('#app'), dialog=$('#dialog')
 const key='zhixu-study-v1'
 let state
@@ -91,12 +95,13 @@ function card(a,featured=false){
 }
 const prompts=['本课英语先听音再拼写','本课数学练 5 题','用耳机复习本课英语错词','做一个分数比较实验']
 function gptButton(){
- return canGenerate?btn('gpt',icon('sparkles',16)+'用 GPT 创作','soft'):''
+ return canGenerate?'<small class="engine">GPT-6.3 Astra</small>':'<small class="engine">本地模式</small>'
 }
 function creator(){
  return `<section class="creator">
  <div class="title"><h2>${icon('sparkles',23)} AI 创作台</h2><div class="createTools">${gptButton()}${btn('manual',icon('settings-2',17)+'手动创建','text')}</div></div>
- <form id="prompt"><input aria-label="描述想要的学习应用" placeholder="本地创作 · 比如，本课英语每天 5 词，先选义再例句填词" maxlength="180" required><button class="primary send" aria-label="生成应用">${icon('arrow-up',22)}</button></form>
+ <form id="prompt"><input aria-label="描述想要的学习应用" placeholder="比如，本课英语每天 5 词，先选义再例句填词" maxlength="180" required><button class="primary send" aria-label="生成应用">${icon('arrow-up',22)}</button></form>
+ <small class="sendNotice">${canGenerate?'创作要求会发送给 OpenAI。请勿填写个人信息。':'本地模式根据已有题型和资料组合练习。'}</small>
  <div class="examples"><span>试试这些</span>${prompts.map((s,i)=>btn('prompt:'+i,icon(['spell-check','calculator','headphones','chart-spline'][i],15)+s)).join('')}${btn('earth',icon('sprout',16)+'Unit 6 单词星球')}</div>
  </section>`
 }
@@ -113,7 +118,7 @@ function home(){
  return `<div class="intro"><div><div class="date">${date()}</div><h1>${greeting()}，${esc(p.name)}</h1></div>
  ${btn('page:plan',`<span class="ring" style="--val:${100*n/(goal||1)}%">${icon('check',18)}</span><span>首页进度<b>${n} <small>/ ${goal} 题</small></b></span>`,'today')}</div>
  <div class="cards">${featured.map(a=>card(a,true)).join('')}</div>
- <div class="courseBar">${btn('books',icon('book-open-text',17)+'我的教材'+icon('chevron-right',14),'text')}
+ <div class="courseBar">${btn('page:schedule',icon('calendar-days',17)+'课程表'+icon('chevron-right',14),'text')}${btn('books',icon('book-open-text',17)+'我的教材'+icon('chevron-right',14),'text')}
  <small>${Object.values(p.courses).map(c=>esc(c.book||c.unit||'')).filter(Boolean).join(' · ')||'当前使用示例资料'}</small>
  ${btn('page:apps','全部应用'+icon('chevron-right',15),'text')}</div>
  ${creator()}${shortcuts()}`
@@ -132,13 +137,13 @@ function edit(a,old=null,detail='',material=null){
  const t=types[a.type]
  modal(old?'定制应用':'创建学习应用',`
  ${detail?`<p class="note">${esc(detail)}</p>`:''}
- ${old||a.parent||detail?`<form id="modify"  class="inline"><input aria-label="用一句话调整" placeholder="比如，改成耳机版，先练昨天错的" maxlength="180" required><button class="soft">调整</button></form>${canGenerate&&!material&&decks[a.deck]?btn('gptEdit',icon('sparkles',16)+'用 GPT 调整','text'):''}`:
+ ${old||a.parent||detail?`<form id="modify"  class="inline"><input aria-label="用一句话调整" placeholder="比如，改成耳机版，先练昨天错的" maxlength="180" required><button class="soft">${canGenerate&&!material?'用 Astra 调整':'调整'}</button></form>${canGenerate&&!material?'<small class="sendNotice">调整要求和练习设置会发送给 OpenAI。请勿填写个人信息。</small>':''}`:
  `<div class="tabs">${Object.entries(types).map(([k,v])=>btn('type:'+k,icon(v.icon)+v.subject,a.type===k?'soft':'')).join('')}</div>`}
  <form id="config">
  <div class="fields basics"><label>应用名称<input name="name" maxlength="16" required value="${esc(a.name)}"></label>
  ${material?'':`<label>学习资料<select name="deck">${select(deckList(a.type),a.deck)}</select></label>`}</div>
  ${material?materialEditor(material):''}
- <div class="fields"><label>练习方式<select name="mode">${select(t.modes,a.mode)}</select></label>
+ <div class="fields"><label>练习方式<select name="mode">${select(a.type==='math'?mathModes(a.deck):t.modes,a.mode)}</select></label>
  <label>每天练几${t.unit}<input type="number" name="goal" min="1" max="50" required value="${a.goal}"></label></div>
  ${a.type!=='math'?'<div id="flow"></div>':''}
  <div class="fields"><label>打开方式<select name="target">${select(output,a.target||'tablet')}</select></label><label>选题偏好<select name="focus">${select(focusOptions,a.focus||'normal')}</select></label></div>
@@ -157,6 +162,10 @@ function edit(a,old=null,detail='',material=null){
  <button class="primary">${old?'保存修改':'添加到首页'}</button></div>
  </form>`)
  const form=$('#config')
+ if(a.type==='math')form.elements.deck.onchange=()=>{
+  form.elements.mode.innerHTML=select(mathModes(form.elements.deck.value),form.elements.mode.value)
+  form.elements.mode.onchange()
+ }
  form.elements.mode.onchange=()=>{
   flow=[form.elements.mode.value,...flow.slice(1).filter(m=>m!==form.elements.mode.value)]
   showPreview()
@@ -180,13 +189,14 @@ function showPreview(){
  $('.preview').innerHTML=`<small>${output[a.target]} · ${planText(a)}${a.scene==='earth'&&a.target==='tablet'?' · 地球植树':''}</small><b>${esc(question(a,row))}</b><span>答案　${esc(solution(a,row))}</span>${fallback}`
 }
 function promptToApp(s,base){
- if(!base&&fromPrompt(s)){go('tablet','lab');return}
+ if(!base&&fromPrompt(s)){if(restricted())return toast('请在课后打开实验室。');go('tablet','lab');return}
  const subject=base?null:courseType(s,p)
  if(subject==='choose')return chooseCourse(s)
  const current=subject?courseApp(p,subject):null
  let a=createLocal(s,base||current)||current
  if(current){
   a.deck=current.deck
+  if(decks[a.deck]?.topic)a.mode='apply'
   if(subject==='math'&&current.mode!==a.mode&&current.name===a.name)
    a.name=(current.deck==='decimal'?'小数':'整数')+types.math.modes[a.mode]
  }
@@ -215,7 +225,7 @@ function inspect(id){
 const question=(a,r)=>a.mode==='cloze'?blankSentence(r):({spell:r[1],listen:'听音选出词义',dict:'听音写出单词',recall:r[0]+'，____。',line:r[0]+'，'}[a.mode]||r[0])
 const solution=(a,r)=>['spell','dict','cloze'].includes(a.mode)?r[0]:r[1]
 const normalized=s=>s.normalize('NFKC').toLowerCase().replace(/[，。？！、.,!?\s]/g,'')
-const active=()=>session?(session.fix?.app||session.preview||get(session.id)):p.apps[0]
+const active=()=>lessonApp||(session?(session.fix?.app||session.preview||get(session.id)):p.apps[0])
 function launch(a,trial=false){
  dialog.close();companion=false;dark=false;stopFocus()
  device=a.target||'tablet'
@@ -261,11 +271,12 @@ function answer(value){
  silence()
  const a={...active(),mode:session.mode}
  const self=typeof value==='boolean'
- const ok=self?value:a.type==='math'?sameNumber(value,session.row[1]):normalized(value)===normalized(solution(a,session.row))
+ const ok=self?value:a.type==='math'||session.fix?.list[session.done]?.course==='数学'&&/^\d+(\.\d+)?$/.test(session.row[1])?sameNumber(value,session.row[1]):normalized(value)===normalized(solution(a,session.row))
  session.result=ok;session.allCorrect&&=ok;session.done++;session.right+=Number(ok)
  const partial=session.step<session.steps.length-1
  if(!partial&&session.allCorrect)session.trees.add(session.row[0])
  if(!session.preview){
+  if(lessonApp&&p.room?.progress){p.room.progress.total++;p.room.progress.right+=Number(ok)}
   if(session.fix&&(!ok||session.usedHint))session.fix.clean=false
   const response=!self&&!ok?String(value).slice(0,120):undefined
   record(p,a,session.row,ok,self?'self':a.mode,false,{at:Date.now(),device,usedHint:!!session.usedHint,partial,completedOK:session.allCorrect,activity:a.mode,subject:a.type,response})
@@ -274,6 +285,7 @@ function answer(value){
  render()
 }
 function finish(){
+ if(lessonApp)return `<div class="finish"><h2>课堂练习完成</h2><p>答对 ${session.right} / ${session.done} 题</p>${btn('restart','再练一组','soft')}</div>`
  if(session.fix)return `<div class="finish"><h2>复练完成</h2><p>共 ${session.done} 题，答对 ${session.right} 题。
 ${session.fix.clean?'下次隔天再练，看看还记不记得。':'用过提示或答错的题可以再练一次。'}</p>${btn('page:book','回到错题本','primary')}</div>`
  if(session.preview)return `<div class="finish"><h2>试用结束</h2>${btn('remix:'+active().parent,'基于此创作','primary')}${btn('page:commons','回到共创社区','text')}</div>`
@@ -284,7 +296,7 @@ function explain(){
  const {row}=session
  const a=active()
  let tip=row[2]||''
- if(a.type==='math'){
+ if(a.type==='math'&&!decks[a.deck]?.topic){
   const [x,op,y]=row[0].split(' '),z=row[1]
   tip=(a.deck==='decimal'?decimalMethod(row)+' ':'')+'验算　'+({'+':z+' − '+y+' = '+x,'−':z+' + '+y+' = '+x,'×':z+' ÷ '+y+' = '+x,'÷':z+' × '+y+' = '+x}[op])
  }else if(a.type==='words'&&!tip)tip=row[0].split('').join(' · ')
@@ -295,7 +307,7 @@ function feedback(){
  return `<div class="feedback"><b class="${session.result?'good':'bad'}">${session.result?'回答正确':'再记一次'}</b>
  ${esc(session.row.slice(0,2).join(' · '))}${explain()}${btn('next',(session.done>=session.limit?'查看结果':session.step+1<session.steps.length?'下一步':'下一题')+icon('arrow-right',16),'primary')}</div>`
 }
-const exit=()=>session?.fix?btn('page:book',icon('arrow-left',17)+'返回错题本','text'):session?.preview?btn('page:commons',icon('arrow-left',17)+'结束试用 · 返回共创社区','text'):btn('home',icon('arrow-left',17)+'学习首页','text')
+const exit=()=>restricted()?'':session?.fix?btn('page:book',icon('arrow-left',17)+'返回错题本','text'):session?.preview?btn('page:commons',icon('arrow-left',17)+'结束试用 · 返回共创社区','text'):btn('home',icon('arrow-left',17)+'学习首页','text')
 function study(){
  const a={...active(),mode:session.mode}
  const {row,answers,done,limit,result}=session
@@ -323,6 +335,7 @@ function getNote(){return p.notes?.[currentItem()]?.text||''}
 function itemData(){return {key:currentItem(),id:active().id,deck:active().deck,row:session.row,day:today()}}
 function hintFor(a,row){
  const solutionText=solution(a,row)
+ if(decks[a.deck]?.topic)return row[2]
  if(a.deck==='decimal')return decimalMethod(row,true)
  if(a.type==='math'){
   const [x,op,y]=row[0].split(' ')
@@ -470,9 +483,132 @@ function listening(){
  ${reveal&&result===null&&!session.preview?'<div class="grades">'+btn('listenAgain','还没记住','soft')+btn('listenGot','记住了','soft')+'</div>':''}
  ${audioActions()}${btn('device:tablet','在平板上答题'+icon('arrow-right',17),'text')}</div>`}</div>`
 }
+let lesson=null,lessonApp=null,weekOffset=0,lastSync=0,syncing=false
+function restricted(){return lesson&&lesson.mode!=='all'}
+function refreshLesson(force=false){
+ const now=Date.now()
+ const own=current(schoolDay(p))
+ const live=p.room?.live
+ const stale=!!p.room&&now-lastSync>5000
+ const next=live?.until>now?{...live}:own?{...own,deadline:own.until,mode:'closed'}:null
+ if(next&&(next.deadline<=now||stale)){
+  next.mode='closed';next.deadline=next.until;next.revision=''
+ }
+ if(next)next.stale=stale
+ const key=x=>[x?.subject,x?.mode,x?.revision,x?.deadline,x?.stale].join('|')
+ if(!force&&key(next)===key(lesson))return false
+ lesson=next
+ lessonApp=null
+ silence();stopFocus();disposeRecording();club.exit();dialog.close()
+ companion=false;dark=false;session=null;device='tablet';page='home'
+ history.replaceState(null,'','#home')
+ if(['english','math','dict'].includes(lesson?.mode)){
+  const math=lesson.mode==='math'
+  lessonApp=courseApp(p,math?'math':'words')
+  if(!math){lessonApp.mode=lesson.mode==='dict'?'dict':'meaning';lessonApp.steps=[]}
+  lessonApp.id='lesson-'+lessonApp.deck+'-'+lessonApp.mode
+  lessonApp.name='课堂 · '+lessonApp.name
+  if(p.room.progress?.id!==lesson.revision)p.room.progress={id:lesson.revision,total:0,right:0}
+  begin(lessonApp,lessonApp.mode,null,5)
+ }else render()
+ window.scrollTo(0,0)
+ return true
+}
+async function syncRoom(join=''){
+ if(!local||(!join&&!p.room)||syncing&&!join)return
+ const owner=p,room=p.room
+ syncing=true
+ try{
+  const id=join||room.id
+  const res=await fetch('/api/class',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({id,join:!!join,code:p.playCode,token:p.author,progress:join?null:room.progress}),signal:AbortSignal.timeout(3500)})
+  const data=await res.json()
+  if(owner!==p||room!==p.room)return
+  if(!res.ok){
+   if(!join&&res.status===400){delete p.room;save();refreshLesson(true)}
+   throw Error(data.error||'暂时无法连接课堂')
+  }
+  const before=JSON.stringify([room?.schedule,room?.live,room?.name])
+  p.room={id,name:data.name,schedule:data.schedule,live:data.live,progress:join?null:room.progress}
+  lastSync=Date.now()
+  const changed=before!==JSON.stringify([data.schedule,data.live,data.name])
+  if(changed||join)save()
+  if(join)dialog.close()
+  if(!refreshLesson()&&(join||changed&&page==='schedule'))render()
+  if(join)toast('已加入 '+data.name)
+ }catch(e){if(join&&p===owner)toast(e.message||'连接失败，请重试。')}
+ finally{syncing=false}
+}
+function joinForm(){
+ modal('班级设置',p.room?`<p>已加入 ${esc(p.room.name)} · 学习码 ${esc(p.playCode)}</p><p>由老师同步课表和开放课堂活动。请联系老师从名单中移除。</p>${btn('close','知道了','primary')}`:
+ `<form id="pair"><p>请向老师索取班级码。加入后，本机课堂服务会向老师提供学习码、在线状态和课堂答题统计。</p>
+ <label>班级码<input name="code" required maxlength="10" autocomplete="off" placeholder="10 位班级码"></label><div class="actions"><button class="primary">加入班级</button></div></form>`)
+}
+function openBooks(){modal('我的教材',textbookForm(p,canGenerate));bindShelf($('#books'))}
+function scannedBook(result){
+ const rows=(result.words||[]).slice(0,30).map(x=>[x.question,x.answer,x.example])
+ const book=result.book||''
+ modal('核对教材',`<form id="bookScan">
+ <label>学科<select name="type">${select({words:'英语',math:'数学'},book.includes('数学')?'math':'words')}</select></label>
+ <label>教材版本与册次<input maxlength="30" name="label" value="${esc(book.slice(0,30))}"></label>
+ <label>当前单元<input maxlength="24" name="unit" list="knownUnits"><datalist id="knownUnits">${(result.units||[]).map(u=>'<option value="'+esc(u)+'"></option>').join('')}</datalist></label>
+ <p>${esc(result.units.join(' · '))}</p>
+ ${rows.length?materialEditor({rows}):'<p>识别到的书名和单元将填入教材设置，请另选配套资料。</p>'}
+ <div class="actions"><button class="primary">确认并选择练习资料</button></div></form>`)
+}
+function scheduleEditor(rows=p.schedule?.rows||[],first=p.schedule?.first){
+ modal('核对课程表',editor(rows,first))
+}
+async function ingest(f,data){
+ try{
+  if(f.id==='scan'){
+   const kind=f.dataset.kind
+   f.querySelector('.primary').disabled=true;f.querySelector('small').textContent='Astra 正在识别，请稍候…'
+   const result=await scan(f)
+   if(!result||!f.isConnected||!dialog.open)return
+   if(kind==='textbook')return scannedBook(result)
+   if(!result.rows?.length)throw Error('未识别到可用内容，请更换清晰图片。')
+   if(kind==='schedule')return scheduleEditor(result.rows.slice(0,180))
+   return modal('核对错题',mistakeForm(canGenerate,result.rows.slice(0,15)))
+  }
+  if(f.id==='editTime'){
+   const rows=readSchedule(f)
+   if(!rows.length&&p.schedule?.rows?.length&&!confirm('确认移除全部个人课程？'))return
+   p.schedule={rows,first:data.first}
+   save();dialog.close();weekOffset=0
+   if(!refreshLesson()){if(!lesson)go('tablet','schedule');else render()}
+   return
+  }
+  if(f.id==='outside'){
+   const n=addMistakes(f,p)
+   bookTab=bookTopic='all';save();dialog.close();render();toast('已收录 '+n+' 道题');return
+  }
+  const text=data.file?.size?await readFile(data.file,true):data.table
+  if(!f.isConnected||!dialog.open)return
+  if(f.id==='sheet')return modal('核对错题',mistakeForm(canGenerate,readPaperText(text)))
+  if(data.file?.name.endsWith('.json')){
+   const o=JSON.parse(text)
+   return scheduleEditor(normalize(o.rows),o.first)
+  }
+  scheduleEditor(parseSchedule(text))
+ }catch(e){
+  if(f.isConnected&&dialog.open){
+   f.querySelector('.primary').disabled=false
+   if(f.id==='scan')f.querySelector('small').textContent=''
+   toast(e.message)
+  }
+ }
+}
+
 function render(){
- const view=device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,book:()=>book(p,bookTab,bookTopic),games:club.view,commons:shelfView,library:()=>library(p,libraryTab),stats:()=>stats(p,recordFilter),plan:()=>plan(p,dayOffset),lab:()=>lab(p)}[page]
- root.innerHTML=header()+'<main>'+view()+'</main>'
+ if(restricted()){
+  const content=lesson.mode==='closed'?lockView(p,lesson,lesson.stale):lesson.mode==='games'?club.view():lesson.mode==='create'?creator():study()
+  root.innerHTML='<main class="inLesson">'+classBanner(lesson)+content+'</main>'
+  if($('#answer'))$('#answer').elements.word.focus({preventScroll:true})
+  return
+ }
+ const view=device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,schedule:()=>weekly(p,canGenerate,weekOffset),book:()=>book(p,bookTab,bookTopic),games:club.view,commons:shelfView,library:()=>library(p,libraryTab),stats:()=>stats(p,recordFilter),plan:()=>plan(p,dayOffset),lab:()=>lab(p)}[page]
+ root.innerHTML=header()+'<main>'+(lesson?classBanner(lesson):'')+view()+'</main>'
  bindLab()
  if($('#topic'))$('#topic').onchange=e=>{bookTopic=e.target.value;render()}
  if($('#filter'))$('#filter').onchange=e=>{recordFilter=e.target.value;render()}
@@ -481,6 +617,7 @@ function render(){
  if($('#answer'))$('#answer').elements.word.focus({preventScroll:true})
 }
 function go(mode,section='home'){
+ if(restricted()){render();return}
  club.exit()
  dark=false;stopFocus();silence();dialog.close()
  device=mode;page=section
@@ -492,6 +629,7 @@ function go(mode,section='home'){
  window.scrollTo(0,0)
 }
 function route(){
+ if(refreshLesson()||restricted())return
  const hash=location.hash.slice(1)
  if(hash.startsWith('reward=')){
   const code=hash.slice(7,607)
@@ -509,12 +647,13 @@ function route(){
    return modal('同学分享的学习方法',`<p>${esc(titleOf(last))} · ${planText(last.app)}</p><small>来自链接的匿名分享。加入本机书架后可以试用和改编。</small><div class="actions">${btn('close','取消','text')}${btn('join','加入书架','primary')}</div>`)
   }catch{toast('这个方法链接不完整，请重新复制。');return}
  }
- go(Object.hasOwn(devices,hash)?hash:'tablet',Object.hasOwn(pages,hash)?hash:'home')
+ go(Object.hasOwn(devices,hash)?hash:'tablet',Object.hasOwn(pages,hash)||hash==='schedule'?hash:'home')
 }
 function changeStudent(index){
+ lastSync=0;weekOffset=0
  club.exit();bookTab='all';bookTopic='all';pendingReport=null
  shelfTab='all';subject='all';offset=0;resetLab();libraryTab='decks';dayOffset=0;recordFilter='all';editDeckID=null;inspectID=null
- stopFocus();companion=false;focusDuration=remaining=300;state.index=index;p=state.people[index];session=null;save();go('tablet')
+ stopFocus();companion=false;focusDuration=remaining=300;state.index=index;p=state.people[index];lastSync=0;session=null;save();if(!refreshLesson())go('tablet');syncRoom()
 }
 function confirmAction(title,action,desc){
  modal(title,`<p>${desc}</p><div class="actions">${btn('close','取消','text')}${btn(action,'确认','primary')}</div>`)
@@ -530,33 +669,35 @@ function chooseCourse(text){
  modal('想练哪一课？',`<p>选择资料后，可以继续调整练习。</p>`+['words','math'].map(type=>btn('coursePrompt:'+type,icon(types[type].icon)+esc(source(p,courseApp(p,type))),'person')).join(''))
  $('#dialog').dataset.request=text
 }
-function askGPT(base){
+function askGPT(base,auto=false){
  gptBase=base;gptOriginal=base?original:null
- if(base&&!decks[base.deck])return toast('个人资料请用本地调整。')
+
  const text=$(base?'#modify input':'#prompt input')?.value||''
- modal(base?'用 GPT 调整':'用 GPT 创作',`<form id="generate">
+ modal(base?'用 Astra 调整':'用 GPT 创作',`<form id="generate">
  <label>想怎么练？<textarea required rows="4" maxlength="240" placeholder="比如，做一组海洋动物单词，先听音，再拼写，每个词配一句英文例句。">${esc(text)}</textarea></label>
  <p>这段话将发给 OpenAI。${base?'会附上内置练习设置。':'提到本课时，会附上内置练习设置。'}请用学习主题描述需求，别填姓名、学校或联系方式。</p>
- <small role="status"></small><div class="actions">${btn('backGPT','返回','text')}<button class="primary">生成并预览</button></div></form>`)
+ <small role="status"></small><div class="actions">${btn('backGPT','返回','text')}${btn('localCreate','改用本地','text')}<button class="primary">生成并预览</button></div></form>`)
+ if(auto)$('#generate').requestSubmit()
 }
 async function generate(f){
  const text=f.querySelector('textarea').value.trim()
  const subject=gptBase?null:courseType(text,p)
  if(subject==='choose')return toast('请写明本课英语或本课数学。')
  const base=subject?courseApp(p,subject):gptBase
- if(base&&!decks[base.deck])return toast('本课使用个人资料，请返回首页使用本地创作。')
+ const wire=base&&!decks[base.deck]?{...base,deck:makeApp(base.type).deck}:base
  if(!text||/https?:|www\.|@|\d{7}|[<>]|sk-[\w-]{12}/i.test(text))return toast('请只填写学习主题和练习方式。')
  const status=f.querySelector('small'),send=f.querySelector('.primary')
  send.disabled=true;status.textContent='正在设计练习…'
  try{
-  const res=await fetch('/api/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,base:base?recipe(base):null}),signal:AbortSignal.timeout(33000)})
+  const res=await fetch('/api/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,base:wire?recipe(wire):null}),signal:AbortSignal.timeout(85000)})
   if(!res.ok)throw Error()
   const {a,material}=await res.json()
   if(!f.isConnected||!dialog.open)return
-  if(subject&&(material||a.deck!==base.deck)){status.textContent='这次没有匹配本课资料。请重新描述，或返回首页使用本地创作。';return}
+  if(subject&&(material||a.deck!==wire.deck)){status.textContent='这次没有匹配本课资料。请重新描述，或返回首页使用本地创作。';return}
   const next={...(base||makeApp(a.type)),...recipe(a),name:a.name}
+  if(wire!==base&&!material)next.deck=base.deck
   if(base&&next.type!==base.type){status.textContent='调整时请保持原学科，换学科可以新建应用。';return}
-  edit(next,gptOriginal,material?'GPT 新编资料 · 核对题目后保存到个人知识库':'GPT 创作 · '+decks[a.deck].name+' · '+planText(a),material)
+  edit(next,gptOriginal,material?'GPT 新编资料 · 核对题目后保存到个人知识库':'Astra 创作 · '+deck(next).name+' · '+planText(a),material)
  }catch{status.textContent='这次没有生成合适的练习。请简化需求重试，或返回本地创作。'}
  finally{send.disabled=false}
 }
@@ -588,6 +729,9 @@ function runCorrections(list,task){
  window.scrollTo(0,0)
 }
 function handle(action,id){
+ if(refreshLesson())return
+ if(lesson?.mode==='closed'&&!['close','editSchedule','deleteRow','insertRow','pair'].includes(action))return
+ if(action==='home'&&restricted())return
  if(action.startsWith('game-'))return club.action(action.slice(5),id)
  if(action.startsWith('book-')){
   switch(action){
@@ -617,11 +761,26 @@ function handle(action,id){
  }
  const a=get(id)
  switch(action){
-  case 'books':modal('我的教材',textbookForm(p));break
+  case 'week':weekOffset=+id?weekOffset+(+id):0;render();break
+  case 'pair':joinForm();break
+  case 'editSchedule':scheduleEditor();break
+  case 'importSchedule':modal('导入课表',importForm(canGenerate));break
+  case 'exampleSchedule':$('#timetableImport textarea').value=sampleGrid;break
+  case 'insertRow':$('#schoolRows').insertAdjacentHTML('beforeend',timetableRow());$('#schoolRows').lastElementChild.scrollIntoView({block:'nearest'});break
+  case 'exportSchedule':download(JSON.stringify(p.schedule),'SAIL-班级课表.json','application/json');break
+  case 'outside':modal('添加错题',mistakeForm(canGenerate));break
+  case 'scan':modal('识别学习资料',scanForm(id));break
+  case 'sheet':modal('导入题目表',`<form id="sheet"><p>支持 Excel、CSV 和文本，每行按题目、正确答案、原答案、学科、知识点、提示排列。前两项必填。</p><input name="file" type="file" accept=".xlsx,.csv,.txt,.docx,.pdf"><label>或直接粘贴<textarea rows="5" name="table" placeholder="1.44 ÷ 0.6,2.4,24,数学,小数除法"></textarea></label><div class="actions"><button class="primary">核对错题</button></div></form>`);break
+  case 'books':openBooks();break
   case 'coursePrompt':promptToApp(types[id].subject+dialog.dataset.request);break
   case 'earth':edit(createLocal('五年级 Unit 6 英语单词，每天 6 个，先选义再拼写，学会一个种一棵树'),null,'示例词表 · 五上 Unit 6 · 保护地球');break
+  case 'localCreate':{
+   const t=$('#generate textarea').value
+   original=gptOriginal;generated=null
+   if(gptBase)edit(gptBase,gptOriginal,'本地调整')
+   promptToApp(t,gptBase);break
+  }
   case 'gpt':askGPT(null);break
-  case 'gptEdit':askGPT(config());break
   case 'backGPT':if(gptBase)edit(gptBase,gptOriginal,'继续编辑');else dialog.close();break
   case 'shelf':toShelf(id);break
   case 'offset':offset=+id;render();window.scrollTo(0,0);break
@@ -734,6 +893,7 @@ function handle(action,id){
    silence();speak(rows[id].slice(0,2));break
   }
   case 'deleteDeck':
+   if(p.paperDeck===id)return toast('这份资料由错题本管理。')
    if(p.courses.words.deck===id)return toast('请先在「我的教材」里换一份词表。')
    if(p.apps.some(x=>x.deck===id||x.previous?.deck===id))return toast('有应用或上一版设置仍在使用这份资料。请先调整应用。')
    confirmAction('删除资料？','removeDeck:'+id,'只删除资料，学习记录会保留。');break
@@ -750,7 +910,7 @@ function handle(action,id){
    begin(app,app.mode,[item.row]);window.scrollTo(0,0);break
   }
   case 'inspect':inspect(id);break
-  case 'use':edit(makeApp(deck({deck:id}).type,{deck:id,name:deck({deck:id}).name.slice(0,12)+'练习'}));break
+  case 'use':edit(makeApp(deck({deck:id}).type,{deck:id,...(decks[id]?.topic?{mode:'apply'}:{}),name:deck({deck:id}).name.slice(0,12)+'练习'}));break
   case 'hint':{
    const val=$('#answer input')?.value
    session.hint=!session.hint;session.usedHint=true;render();if(val)$('#answer input').value=val;break
@@ -766,7 +926,7 @@ function handle(action,id){
   case 'yes':answer(true);break
   case 'no':answer(false);break
   case 'next':next();break
-  case 'restart':begin(active(),session.steps[0]);break
+  case 'restart':begin(active(),session.steps[0],null,lessonApp?5:null);break
   case 'read':readQuestion();break
   case 'reveal':session.reveal=true;render();break
   case 'listenAgain':case 'listenGot':
@@ -789,14 +949,25 @@ function handle(action,id){
 }
 document.addEventListener('click',e=>{
  const button=e.target.closest('[data-act]')
+ if(button?.dataset.act==='deleteRow'){button.closest('.scheduleRow').remove();return}
  if(button)handle(...button.dataset.act.split(':'))
 })
-document.addEventListener('input',e=>{if(e.target.id==='find')filterRows(e.target)})
+document.addEventListener('input',e=>{
+ if(e.target.id==='find')filterRows(e.target)
+ if(e.target.dataset.field==='day'){
+  const row=e.target.closest('.scheduleRow'),special=e.target.value==='date'
+  row.querySelector('[data-field=date]').hidden=!special
+  row.querySelector('[data-field=repeat]').hidden=special
+ }
+})
 document.addEventListener('submit',async e=>{
  e.preventDefault()
+ if(refreshLesson())return
  const f=e.target, data=Object.fromEntries(new FormData(f))
  if(data.name!==undefined&&!data.name.trim()){toast('请填写名称');return}
  switch(f.id){
+  case 'pair':await syncRoom(data.code.trim().toUpperCase());break
+  case 'timetableImport':case 'scan':case 'editTime':case 'outside':case 'sheet':await ingest(f,data);break
   case 'reward':await club.claim(data.token);break
   case 'reply':{
    const current=p
@@ -806,6 +977,20 @@ document.addEventListener('submit',async e=>{
     if(current!==p||!dialog.open)return
     receive(p,value);commit();toast('反馈已加入错题本。')
    }catch(error){toast(error instanceof SyntaxError?'无法读取回执文件。':error.message)}
+   break
+  }
+  case 'bookScan':{
+   const rows=materialRows()
+   let id
+   if(data.type==='words'&&rows.length){
+    if(rows.some(r=>!r[0]||!r[1]))return toast('请补全词表')
+    id=unique();p.decks[id]={name:(data.unit||data.label||'识别的单词').slice(0,20),type:'words',rows};save()
+   }
+   openBooks()
+   const fields=$('#books').elements
+   fields[data.type+'Book'].value=data.label
+   fields[data.type+'Unit'].value=data.unit
+   if(id)fields.wordsDeck.value=id
    break
   }
   case 'books':setCourses(p,data);save();go('tablet');toast('已按所选资料更新英语和数学');break
@@ -840,8 +1025,8 @@ document.addEventListener('submit',async e=>{
   }
   case 'new':state.people.push(student(data));changeStudent(state.people.length-1);break
   case 'prefs':Object.assign(p,data,{pace:+data.pace});commit();break
-  case 'prompt':promptToApp(f.querySelector('input').value);break
-  case 'modify':promptToApp(f.querySelector('input').value,config());break
+  case 'prompt':canGenerate?askGPT(null,true):promptToApp(f.querySelector('input').value);break
+  case 'modify':canGenerate&&!generated?askGPT(config(),true):promptToApp(f.querySelector('input').value,config());break
   case 'config':{
    const a=config()
    if(generated){
@@ -856,6 +1041,7 @@ document.addEventListener('submit',async e=>{
     p.apps.unshift(a)
     if(['words','math'].includes(a.type))delete p.pin
    }
+   if(lesson?.mode==='create'){commit();toast('已保存到我的应用，下课后可以开始练习。');break}
    if(!original&&!front(p).includes(a)){save();go('tablet','apps');toast('已添加到我的应用');break}
    if(page==='commons'){save();go('tablet')}else commit()
    window.scrollTo(0,0);toast(original?'已保存，之前的学习记录仍在':'已添加到学习首页');break
@@ -889,10 +1075,17 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&!dialog.open&&document.activeElement===document.body&&session?.result!=null&&!session.end&&device==='tablet')next()
 })
 route()
+syncRoom()
+setInterval(()=>refreshLesson(),500)
+setInterval(()=>syncRoom(),1600)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshLesson();syncRoom()}})
 if(location.origin==='http://127.0.0.1:8786'){
  fetch('/api/status').then(r=>r.json()).then(status=>{
   canGenerate=status.enabled
   const tools=$('.createTools')
-  if(canGenerate&&tools)tools.insertAdjacentHTML('afterbegin',gptButton())
+  if(canGenerate&&tools){
+   tools.querySelector('.engine')?.replaceWith(Object.assign(document.createElement('small'),{className:'engine',textContent:'GPT-6.3 Astra'}))
+   $('.sendNotice').textContent='创作要求会发送给 OpenAI。请勿填写个人信息。'
+  }
  }).catch(()=>{})
 }

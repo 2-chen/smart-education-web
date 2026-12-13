@@ -1,5 +1,5 @@
-import {decks,types,parse,makeApp,pool,today,orders,periods,styles} from './model.js?v=courses1'
-import {stepsOf} from './compose.js?v=courses1'
+import {mathModes,decks,types,parse,makeApp,pool,today,orders,periods,styles} from './model.js?v=school1'
+import {stepsOf} from './compose.js?v=school1'
 export const output={tablet:'平板',audio:'耳机',bear:'玩偶音响',watch:'手表'}
 export const focusOptions={normal:'按练习设置',weak:'跨应用错题优先',yesterday:'昨天错题优先'}
 export const scenes={plain:'简洁进度',earth:'地球植树'}
@@ -11,7 +11,7 @@ export function recipe(a){
  if(!a||!has(decks,a.deck))throw Error('请选择内置资料，个人资料只留在自己的学习空间。')
  const type=decks[a.deck].type
  const {deck,mode,goal,adaptive,order,interval,period,style,steps=[],target='tablet',focus='normal',scene='plain',context='none',gap=0}=a
- if(!has(types[type].modes,mode)||!Array.isArray(steps)||steps.length>5||
+ if(!has(type==='math'?mathModes(deck):types[type].modes,mode)||!Array.isArray(steps)||steps.length>5||
   steps.some(k=>!has(types[type].modes,k))||new Set(steps).size!==steps.length||
   (steps.length&&steps[0]!==mode)||(type==='math'&&steps.length>1)||
   !between(goal,1,50)||typeof adaptive!=='boolean'||!between(interval,1,10)||
@@ -30,7 +30,7 @@ export function createLocal(text,base){
  const parsed=parse(text,init)
  if(!parsed&&!earth&&!(base&&extra))return null
  const a={...(parsed||init)}
- if(earth&&a.type==='words')a.deck='earth'
+ if(earth&&!base&&a.type==='words')a.deck='earth'
  if(/平板|改回屏幕/.test(text))a.target='tablet'
  else if(/手表/.test(text))a.target='watch'
  else if(/玩偶|音响/.test(text))a.target='bear'

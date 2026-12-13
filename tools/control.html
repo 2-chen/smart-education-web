@@ -1,0 +1,113 @@
+<style>
+body{display:block;padding:28px 16px;box-sizing:border-box}main{margin:auto;width:auto;max-width:860px}
+#control{padding-bottom:24px;margin-bottom:24px;border-bottom:1px solid #eadde9}
+#control h1{font-size:30px}#control h2{font-size:18px;margin:0}
+#control .split{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+#control .split>*{flex:1;min-width:110px}
+#control label{font-size:14px}#control button{font-weight:600;min-height:45px}
+#control .sub{background:#f5ebf6;color:#733478}
+#control .classState{padding:20px;border-radius:16px;margin:4px 0 22px;background:linear-gradient(110deg,#fae8f2,#ede5fc)}
+#control .classState strong{display:block;font-size:23px}
+#control #feedback{color:#90366f}#control p{margin:5px 0 9px}
+#control #members{font-variant-numeric:tabular-nums;font-size:14px}
+#control details{margin:8px 0 14px;padding:14px;border:1px solid #eadde9;border-radius:14px}
+#control summary{cursor:pointer;font-weight:550}
+#control #close{background:#ab395a}
+#control button:disabled{opacity:.5;cursor:default}
+@media(max-width:560px){main{padding:16px}#control .split>*{min-width:40%}}
+</style>
+<div id="control">
+<b>SAIL　课堂控制台</b>
+<div class="split"><h1>我的课堂</h1><label>教学班<select id="room"></select></label><button id="add" class="sub">新建班级</button></div>
+<div class="classState"><b id="invite"></b><strong id="state">连接课堂服务…</strong><p id="detail"></p></div>
+<h2>课堂安排</h2>
+<div class="split"><label>临时课程<input id="subject" value="英语" maxlength="24"></label>
+<label>上课分钟数<input type="number" id="duration" min="1" max="120" value="40"></label>
+<button id="begin">开始上课</button><button id="end" class="sub">结束临时课</button></div>
+<details><summary id="calendar">统一课表</summary><p>可导入 Excel、CSV、文本或 SAIL 导出的课表。表头示例为「时间,周一,周二」，下方填写「08:10-08:50,英语,数学」。指定日期会替代当天常规课。 <a download="SAIL-课程表.csv" href="data:text/csv;charset=utf-8,%EF%BB%BF时间,周一,周二,周三,周四,周五%0A08:10-08:50,英语,数学,语文,英语,数学%0A09:00-09:40,数学,英语,科学,语文,音乐">下载 CSV 模板</a></p>
+<input type="file" id="scheduleFile" accept=".json,.csv,.tsv,.xlsx,.txt">
+<label>第一周内任意一天（用于单双周）<input type="date" id="first"></label>
+<div id="preview" role="status" style="white-space:pre-line;max-height:190px;overflow:auto;margin-bottom:16px"></div>
+<div class="split"><button id="publish" disabled>发布课表</button><button class="sub" id="clear">撤下课表</button></div></details>
+<h2>开放课堂活动</h2><p>上课时默认暂停。按学生已选的本课资料下发练习，时间一到自动收回。</p>
+<div class="split"><label>开放对象<select id="target"></select></label>
+<label>内容<select id="mode"><option value="english">英语看词选义</option><option value="dict">英语听写</option><option value="math">数学练习</option><option value="create">AI 创作台</option><option value="games">益智乐园</option><option value="all">自由学习（全部功能）</option></select></label>
+<label>时长<select id="minutes"><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="1">1 分钟</option><option value="0">至本节下课</option></select></label></div>
+<div class="split"><button id="allow">开放并推送</button><button id="close">一键收回</button></div>
+<div id="feedback" role="status"></div>
+<h2 id="attendance">课堂反馈</h2><div id="members"></div>
+</div>
+<script>
+(()=>{
+const el=id=>document.getElementById(id),value=id=>el(id).value
+const clock=n=>new Date(n).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})
+const modes={closed:'暂停使用',english:'英语看词选义',dict:'英语听写',math:'数学练习',create:'AI 创作台',games:'益智乐园',all:'自由学习'}
+function options(id,rows,chosen){
+ const node=el(id)
+ if(node.dataset.rows===JSON.stringify(rows))return
+ node.dataset.rows=JSON.stringify(rows)
+ node.replaceChildren(...rows.map(([code,text])=>new Option(text,code)))
+ if(rows.some(([key])=>key===chosen))node.value=chosen
+}
+let seq=0
+async function update(action='status',args={}){
+ const job=++seq
+ try{
+  const res=await fetch(location.pathname+'/class',{method:'POST',body:JSON.stringify({id:value('room'),action,...args})})
+  const r=await res.json()
+  if(job!==seq)return
+  if(!res.ok)throw Error(r.error)
+  options('room',r.rooms.map(x=>[x.id,x.name]),r.id);el('room').value=r.id
+  options('target',[['','全班同学'],...r.members.map(m=>[m.code,m.code])],value('target'))
+  el('invite').textContent='班级码　'+r.id
+  el('state').textContent=r.live?r.live.subject+' · '+modes[r.live.mode]:'课间 · 自主学习'
+  el('detail').textContent=r.live?'下课 '+clock(r.live.until)+(r.live.mode==='closed'?'　等待老师开放':'　开放至 '+clock(r.live.deadline)+'　'+(r.target||'全班')):'学生在本机版「课程表」输入上方班级码加入。'
+  el('calendar').textContent='统一课表 · '+(r.count?r.count+' 节课':'暂未发布')
+  el('allow').disabled=el('close').disabled=!r.live
+  el('begin').disabled=!!r.live;el('end').disabled=!r.live||r.scheduled
+  el('attendance').textContent='课堂反馈　'+r.members.filter(m=>m.online).length+' / '+r.members.length+' 在线'
+  el('members').replaceChildren(...r.members.map(m=>{
+   const row=document.createElement('p')
+   row.textContent=m.code+'　'+(m.online?'在线':'离线')+'　'+(m.total?'已答 '+m.total+' 题 · 答对 '+m.right+' 题':'暂无作答')
+   const remove=document.createElement('button')
+   remove.textContent='移出';remove.className='sub';remove.style='width:auto;min-height:0;padding:3px 12px;margin:0 0 0 12px'
+   remove.onclick=()=>{if(confirm('移出该学生？'))update('drop',{target:m.code})}
+   row.append(remove);return row
+  }))
+  if(action!=='status')el('feedback').textContent='已更新课堂安排'
+ }catch(e){el('feedback').textContent=e.message||'请确认本机版已启动。'}
+}
+el('room').onchange=()=>{el('target').value='';update()}
+el('add').onclick=()=>{const name=prompt('请填写班级名');if(name?.trim())update('add',{name})}
+el('begin').onclick=()=>update('begin',{minutes:+value('duration'),subject:value('subject')})
+el('allow').onclick=()=>update('allow',{target:value('target'),mode:value('mode'),minutes:+value('minutes')})
+for(const action of ['close','end'])el(action).onclick=()=>update(action)
+el('clear').onclick=()=>{if(confirm('撤下统一课表，恢复个人安排？'))update('schedule',{rows:[]})}
+let pending
+el('scheduleFile').onchange=async()=>{
+ const file=el('scheduleFile').files[0],preview=el('preview')
+ el('publish').disabled=true
+ pending=null
+ preview.textContent=''
+ if(!file)return
+ try{
+  const {parseSchedule,normalize,localDate,weekdays}=await import(location.pathname+'/bell.js')
+  const {readFile}=await import(location.pathname+'/importer.js')
+  const input=await readFile(file,true)
+  if(file!==el('scheduleFile').files[0])return
+  const data=/[.]json$/i.test(file.name)?JSON.parse(input):{rows:parseSchedule(input)}
+  const rows=normalize(data.rows)
+  if(!rows.length)throw Error('课表为空，请核对文件。')
+  el('first').value=data.first||localDate(new Date())
+  preview.textContent=rows.map(r=>[r.date||weekdays[r.day],r.start+'–'+r.end,r.subject,r.date?'':({all:'',odd:'单周',even:'双周'})[r.repeat]].join('　')).join('\n')
+  pending=rows
+  el('publish').disabled=false
+ }catch(e){preview.textContent='导入失败，请检查文件。'+e.message}
+}
+el('publish').onclick=()=>{
+ if(!pending||!value('first'))return el('feedback').textContent='请选择文件和第一周日期。'
+ if(confirm('将 '+pending.length+' 节课发布给「'+el('room').selectedOptions[0].text+'」？当前临时课和开放活动会结束。'))update('schedule',{first:value('first'),rows:pending})
+}
+update();setInterval(()=>update(),2200)
+})()
+</script>

@@ -1,5 +1,5 @@
 import {btn,ib,icon,esc,select,head,empty} from './ui.js'
-import {periods,today,reviewSchedule,types,count,modeLabel,dateDiff,logs,mistakes} from './model.js?v=courses1'
+import {periods,today,reviewSchedule,types,count,modeLabel,dateDiff,logs,mistakes} from './model.js?v=school1'
 const days=['日','一','二','三','四','五','六']
 export const due=(p,a,offset=0)=>reviewSchedule(p,a).filter(r=>r.due<=offset)
 const dayName=d=>['今天','明天','后天'][d]||'周'+days[new Date(today(d)+'T12:00').getDay()]
@@ -37,7 +37,7 @@ function timeline(p,d){
 export function plan(p,d){
  const n=p.apps.reduce((sum,a)=>sum+due(p,a).length,0)
  const upcoming=(p.tasks||[]).filter(t=>!t.done&&t.day!==today(d)).sort((a,b)=>a.day.localeCompare(b.day))
- return head('学习计划',btn('task',icon('plus')+'添加任务','primary'))+
+ return head('学习计划','<div class="intakeTools">'+btn('page:schedule','课程表','soft')+btn('task',icon('plus')+'添加任务','primary')+'</div>')+
  `<div class="week">${Array.from({length:7},(_,i)=>btn('date:'+i,`<span>${dayName(i)}</span><b>${+today(i).slice(8)}</b>${(p.tasks||[]).some(t=>t.day===today(i)&&!t.done)?'<i></i>':''}`,i===d?'current':'')).join('')}</div>
  <div class="split"><div class="panel">
  <div class="title"><h2>${dayName(d)}的安排</h2>${btn('quick','只练 5 题'+icon('arrow-right',16),'text')}</div>

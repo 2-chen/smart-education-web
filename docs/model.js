@@ -1,9 +1,10 @@
-import {classify,pipeline} from './compose.js?v=courses1'
+import {themeDecks} from './catalog.js?v=school1'
+import {classify,pipeline} from './compose.js?v=school1'
 export const types = {
   words: { subject:'英语', icon:'languages', name:'每日单词', modes:{meaning:'看词选义', spell:'中文拼写', listen:'听音辨义', dict:'单词听写',cloze:'例句填词'}, unit:'词' },
   poem: { subject:'语文', icon:'scroll-text', name:'古诗接龙', modes:{line:'接下一句', recall:'填空背诵'}, unit:'句' },
   cards: { subject:'记忆卡', icon:'layers', name:'知识闪卡', modes:{flip:'翻卡自测',pick:'选择练习',write:'填写答案'},unit:'张' },
-  math: { subject:'数学', icon:'calculator', name:'口算训练', modes:{times:'乘法', plus:'加法', minus:'减法', divide:'除法'}, unit:'题' }
+  math: { subject:'数学', icon:'calculator', name:'口算训练', modes:{times:'乘法', plus:'加法', minus:'减法', divide:'除法',apply:'应用练习'}, unit:'题' }
 }
 export const decks = {
  campus: {name:'校园生活', type:'words', rows:`library 图书馆
@@ -93,7 +94,11 @@ flower 花`.split('\n').map(s=>s.split(' '))},
   ['turn off','关掉','Please turn off the lights.']
  ]},
  decimal:{name:'小数运算',type:'math'},
- numbers:{name:'百以内口算',type:'math'}
+ numbers:{name:'百以内口算',type:'math'},...themeDecks
+}
+export function mathModes(deck){
+ const {apply,...modes}=types.math.modes
+ return decks[deck]?.topic?{apply}:modes
 }
 export const today=(offset=0)=>{
  const d=new Date();d.setDate(d.getDate()+offset)
@@ -105,7 +110,7 @@ export const styles={standard:'标准',large:'大字',minimal:'专注'}
 export const orders={normal:'顺序练习',random:'随机练习',review:'到期优先'}
 export const modeLabel=m=>m==='self'?'自评':Object.values(types).map(t=>t.modes[m]).find(Boolean)||'练习'
 export function pool(app,profile){
- if(app.type!=='math')return (decks[app.deck]||profile.decks[app.deck]).rows
+ if(app.type!=='math'||decks[app.deck]?.topic)return (decks[app.deck]||profile.decks[app.deck]).rows
  return Array.from({length:64},(_,i)=>{
   const a=i%8+2,b=(Math.floor(i/8)+i*3)%8+2,c=(i*17)%68+11
   if(app.deck==='decimal'){

@@ -1,0 +1,50 @@
+.engine{display:inline-flex;padding:5px 10px;color:#83367e;border-radius:12px;background:#faeff8;font-size:12px}
+.sendNotice{display:block;font-size:12px;margin:-4px 0 12px}
+.intakeTools,.timetableTitle,.classBanner{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.timetableTitle{margin-bottom:24px}
+.daysGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:24px 0;gap:10px}
+.schoolDay{display:flex;flex-direction:column;text-align:center;gap:9px;background:#f9f7fa;min-height:200px;padding:12px 7px;border-radius:15px}
+.schoolDay>b{margin:4px 0 8px;font-weight:600}
+.schoolDay.isToday{background:linear-gradient(#fbe1ef,#faf0fc);color:var(--accent)}
+.schoolDay>small{font-size:12px}
+.lesson{display:grid;gap:4px;padding:14px 4px;background:white;border-radius:12px;box-shadow:0 3px 9px #55214c0a;overflow-wrap:anywhere}
+.lesson strong{font-size:15px}.lesson small{font-size:12px}
+.lesson.inClass{background:var(--slai-gradient);color:#fff}.lesson.inClass small{color:#fff}
+.weekSheet p{display:flex;gap:7px;align-items:center;font-size:13px}
+dialog:has(#editTime),dialog:has(#outside),dialog:has(#books){width:min(calc(100% - 32px),760px)}
+#schoolRows{display:grid;gap:9px}
+.scheduleRow{display:grid;gap:6px;align-items:center;grid-template-columns:1fr 1.35fr 1.2fr 1.2fr 1.6fr 34px}
+.scheduleRow :is(input,select){font-size:14px;padding:9px 5px}
+.scheduleRow button{padding:0 3px}
+#editTime .actions,#outside .actions,#books .actions{background:white;position:sticky;bottom:-30px;padding:12px 0;box-shadow:0 -10px 12px #fffe}
+.paperQuestion{border:1px solid var(--line);padding:5px 16px 16px;border-radius:14px;min-width:0;margin:12px 0}
+.paperQuestion input,.paperQuestion textarea{font-size:14px}
+.paperQuestion legend label{margin:0;font-weight:600;color:var(--accent)}
+.classBanner{max-width:760px;margin:0 auto 26px;padding:14px 20px;border-radius:16px;background:#fff;border:1px solid var(--line);color:var(--accent)}
+.classBanner b{margin-left:auto}
+.bellLock{text-align:center;max-width:760px;margin:0 auto;padding:clamp(44px,9vh,100px) 24px;background:radial-gradient(ellipse at 15% 10%,#ffecf6,transparent 55%),radial-gradient(ellipse at 92% 90%,#f4ebff,transparent 52%),white}
+.bellLock>span{display:grid;width:86px;height:86px;place-items:center;color:white;border-radius:31px;margin:0 auto 25px;background:var(--slai-gradient);box-shadow:0 14px 36px #95348a30}
+.bellLock .date,.bellLock button{justify-content:center;margin:10px auto}
+.bellLock p{font-size:16px}
+.bellLock>b{font-size:19px;color:var(--accent)}
+.inLesson .practice{margin-inline:auto}
+#scan .checkbox{margin-bottom:12px}
+#books .catalogPick{padding:10px 14px;background:var(--wash);border-radius:12px;margin:0 0 7px;display:grid;gap:9px;grid-template-columns:1fr 1fr}
+#books .catalogPick label{margin:0}
+#books .catalogPick select{font-size:13px}
+@media(max-width:960px){
+ .daysGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .schoolDay{min-height:126px}
+}
+@media(max-width:720px){
+ .daysGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .weekSheet .title{flex-wrap:wrap}.intakeTools{gap:5px}
+ .intakeTools button{font-size:13px;padding-inline:9px}
+ .scheduleRow{grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:15px;padding:10px}
+ .scheduleRow button{justify-self:end}
+ #editTime .actions,#outside .actions,#books .actions{bottom:-22px}
+ .courseBar small{display:none}.courseBar .text{font-size:12px;gap:3px}
+ .courseBar{justify-content:space-between}.courseBar .text:last-child{margin-left:0}
+ .paperQuestion{padding:8px}
+ #books .catalogPick{grid-template-columns:1fr}
+}

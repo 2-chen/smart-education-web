@@ -1,8 +1,8 @@
 import {Chess} from './vendor/chess.js'
 import {btn,esc,icon} from './ui.js'
-import {daily,timeLeft,clock,redeem} from './reward.js?v=courses1'
-import {today} from './model.js?v=courses1'
-import {nickname} from './recipes.js?v=courses1'
+import {daily,timeLeft,clock,redeem} from './reward.js?v=school1'
+import {today} from './model.js?v=school1'
+import {nickname} from './recipes.js?v=school1'
 
 const puzzles=[
  [[1,2,3,4],[2,3,4,6],[2,4,6,8]],

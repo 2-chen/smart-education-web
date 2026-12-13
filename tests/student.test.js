@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {entries,diagnosis,report,receive} from '../docs/mistake-book.js'
-import {record,today,seed,makeApp,sameNumber,pool,types} from '../docs/model.js'
+import {record,today,seed,makeApp,sameNumber,pool,mathModes} from '../docs/model.js'
 import {front,startCourses,setCourses,courseApp,courseType} from '../docs/courses.js'
 import {combine,challenge} from '../docs/games.js'
 import {daily,timeLeft} from '../docs/reward.js'
@@ -25,7 +25,7 @@ test('小数点有意义，允许等值小数，四则运算无精度尾数',()=
  assert(!sameNumber('2,4','2.4'))
  assert(sameNumber('２.４０','2.4'))
  assert(sameNumber('.30','0.3'))
- for(const mode of Object.keys(types.math.modes)){
+ for(const mode of Object.keys(mathModes('decimal'))){
   const rows=pool(makeApp('math',{deck:'decimal',mode}))
   assert.equal(new Set(rows.map(r=>r[0])).size,64)
   for(const [q,z] of rows){

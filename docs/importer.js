@@ -25,7 +25,7 @@ async function pdfText(file){
   return lines.join('\n')
  }finally{await loading.destroy()}
 }
-async function officeText(file){
+async function officeText(file,wide=false){
  const {unzipSync,strFromU8}=await import('./vendor/fflate.js')
  const buf=new Uint8Array(await file.arrayBuffer())
  let size=0
@@ -49,15 +49,27 @@ async function officeText(file){
  }
  if(!map['xl/worksheets/sheet1.xml'])throw new Error('未找到工作表。可把前两列复制到输入框中。')
  const strings=map['xl/sharedStrings.xml']?all(xml('xl/sharedStrings.xml'),'si').map(txt):[]
- return all(xml('xl/worksheets/sheet1.xml'),'row').slice(0,301).map(row=>all(row,'c').slice(0,3).map(cell=>{
-  const value=all(cell,'v')[0]?.textContent
-  return cell.getAttribute('t')==='s'?strings[+value]:value||txt(cell)
- }).join('\t')).join('\n')
+ return all(xml('xl/worksheets/sheet1.xml'),'row').slice(0,301).map(row=>{
+  const columns=[]
+  for(const cell of all(row,'c').slice(0,wide?14:3)){
+   const ref=cell.getAttribute('r')?.match(/^[A-Z]+/)?.[0]
+   const idx=wide&&ref?ref.charCodeAt(0)-65:columns.length
+   if(wide&&ref?.length>1)continue
+   const value=all(cell,'v')[0]?.textContent
+   let s=cell.getAttribute('t')==='s'?strings[+value]:value||txt(cell)
+   if(wide&&Number(s)>0&&Number(s)<1){
+    const mins=Math.round(Number(s)*1440)
+    s=Math.floor(mins/60)+':'+String(mins%60).padStart(2,'0')
+   }
+   columns[idx]=s
+  }
+  return columns.join('\t')
+ }).join('\n')
 }
-export async function readFile(file){
+export async function readFile(file,wide=false){
  if(file.size>12*1024*1024)throw new Error('文件超过 12 MB，请分批导入。')
  const ext=file.name.split('.').pop().toLowerCase()
- const raw=ext==='pdf'?await pdfText(file):['docx','xlsx'].includes(ext)?await officeText(file):await file.text()
+ const raw=ext==='pdf'?await pdfText(file):['docx','xlsx'].includes(ext)?await officeText(file,wide):await file.text()
  if(!raw.trim())throw new Error('没有读到文字，请粘贴题目和答案。')
  return raw.normalize('NFKC').replace(/^\uFEFF/,'').slice(0,50000)
 }

@@ -1,8 +1,10 @@
-import {decks,types,makeApp,today,decimalMethod,blankSentence} from './model.js?v=courses1'
+import {decks,types,makeApp,today,decimalMethod,blankSentence} from './model.js?v=school1'
 import {btn,icon,esc,select,empty,download} from './ui.js'
 
+const groupID=s=>Array.from(s).map(c=>c.codePointAt(0).toString(16)).join('-')
 const stages=['待订正','待巩固','已掌握']
 const strategies={
+ apply:['数学应用','先找出已知条件和要求的量，再列式验算。'],
  meaning:['词义辨析','先读出英文，再用自己的话说出中文意思。'],
  spell:['单词拼写','先按音节拆开，遮住原词默写，再逐个字母对照。'],
  listen:['听音辨义','先听完整个词，再说出意思，最后看文字核对。'],
@@ -57,9 +59,9 @@ export function entries(p){
    continue
   }
   const phrase=type==='words'&&l.row[0].includes(' ')
-  const skill=(l.deck==='decimal'?'小数':phrase?'短语':'')+strategies[mode][0]
-  const tip=l.deck==='decimal'?decimalMethod(l.row,true):strategies[mode][1]
-  const group=type+'-'+(l.deck==='decimal'?'decimal-':phrase?'phrase-':'')+mode
+  const skill=d?.topic?d.name.split(' · ')[0]:l.external?l.skill:(l.deck==='decimal'?'小数':phrase?'短语':'')+strategies[mode][0]
+  const tip=d?.topic?l.row[2]:l.external?(l.row[2]||'先重读原题，说清题目要求，再独立解答。'):l.deck==='decimal'?decimalMethod(l.row,true):strategies[mode][1]
+  const group=d?.topic?'math-'+l.deck:l.external?'cards-paper-'+groupID(l.course+'-'+skill):type+'-'+(l.deck==='decimal'?'decimal-':phrase?'phrase-':'')+mode
   map.set(key,{...l,key,mode,type,group,skill,tip,stage:0,errors:(item?.errors||0)+1,last:l.day,available:!!d})
  }
  return Array.from(map.values()).reverse().map((x,i)=>({...x,i})).sort((a,b)=>a.stage-b.stage)
@@ -67,7 +69,7 @@ export function entries(p){
 function topics(items){
  const result=new Map()
  for(const x of items){
-  if(!result.has(x.group))result.set(x.group,{id:x.group,title:types[x.type].subject+' · '+x.skill,tip:x.tip,open:0,total:0})
+  if(!result.has(x.group))result.set(x.group,{id:x.group,title:(x.course||types[x.type].subject)+' · '+x.skill,tip:x.tip,open:0,total:0})
   const g=result.get(x.group)
   if(x.stage!==2&&diagnosis(x).startsWith('小数点'))g.tip='留意小数点的位置。先估算一下结果的大小，再按步骤验算。'
   g.total++
@@ -90,14 +92,14 @@ export function book(p,tab,topic){
  const active=items.filter(x=>x.stage<2)
  const list=items.filter(i=>(tab==='all'||String(i.stage)===tab)&&(topic==='all'||topic===i.group))
  const top=groups.filter(g=>g.open).sort((a,b)=>b.open-a.open).slice(0,3)
- return `<div class="title bookHead"><h1>错题本</h1><div class="bookButtons">${btn('book-share',icon('share-2',16)+'家校联动','soft')}${active.some(x=>x.available)?btn('book-practice','复练薄弱项','primary'):''}</div></div>
+ return `<div class="title bookHead"><h1>错题本</h1><div class="bookButtons">${btn('outside',icon('plus',16)+'添加错题','soft')}${btn('book-share',icon('share-2',16)+'家校联动','soft')}${active.some(x=>x.available)?btn('book-practice','复练薄弱项','primary'):''}</div></div>
  ${p.responses?.length?'<section class="panel"><h2>家校反馈</h2>'+notes(p)+'</section>':''}
  ${items.length?`<section class="panel bookTop"><div class="title"><h2>知识点总结</h2><small>已掌握 ${items.length-active.length} / ${items.length} 项</small></div>
- ${top.map(g=>`<div class="row"><div class="grow"><b>${g.title} · ${g.open} 项</b><small>${g.tip}</small></div>${btn('book-topic:'+g.id,'查看','text')}</div>`).join('')||'<p>已掌握全部错题。</p>'}
+ ${top.map(g=>`<div class="row"><div class="grow"><b>${esc(g.title)} · ${g.open} 项</b><small>${esc(g.tip)}</small></div>${btn('book-topic:'+g.id,'查看','text')}</div>`).join('')||'<p>已掌握全部错题。</p>'}
  <small>答对一次进入巩固，另一天再独立答对进入已掌握。使用提示的答题不升级。</small></section>
  <div class="bookTools"><div class="tabs">${['全部',...stages].map((t,i)=>btn('book-tab:'+(i?i-1:'all'),t,tab===(i?String(i-1):'all')?'soft':'')).join('')}</div>
  <select aria-label="筛选知识点" id="topic">${select({all:'全部知识点',...Object.fromEntries(groups.map(g=>[g.id,g.title]))},topic)}</select></div>
- ${list.length?list.map(x=>`<article class="panel wrongItem"><div class="title"><small>${types[x.type].subject} · ${x.skill}　${x.day} · 错过 ${x.errors} 次</small><b>${stages[x.stage]}</b></div>
+ ${list.length?list.map(x=>`<article class="panel wrongItem"><div class="title"><small>${esc(x.course||types[x.type].subject)} · ${esc(x.skill)}　${x.day} · 错过 ${x.errors} 次</small><b>${stages[x.stage]}</b></div>
  <h2>${esc(x.mode==='cloze'?blankSentence(x.row):x.mode==='spell'?x.row[1]:x.row[0])}</h2>
  <small>${esc(x.name)} · ${x.stage?'最近订正 '+x.last:'待复练'}${x.response?'　当时的答案　'+esc(x.response):''}</small>
  ${diagnosis(x)?'<p class="diagnosis">'+esc(diagnosis(x))+'</p>':''}
@@ -118,9 +120,10 @@ export function report(p,role){
  const groups=topics(entries(p)).filter(g=>g.open)
  const title=teacher?'教师复练建议':'家庭陪练单'
  if(!groups.length)return null
- const summary=`<p>学习码 ${p.playCode} · ${today()}</p>${groups.map(g=>`<div class="row"><div class="grow"><b>${g.title}${teacher?' · '+g.open+' 项待巩固或订正':''}</b><p>${teacher?g.tip:familyTips[g.id.split('-')[0]]}</p></div></div>`).join('')}`
+ const safeTitle=g=>g.id.startsWith('cards-paper-')?'纸面练习 '+(groups.indexOf(g)+1):g.title
+ const summary=`<p>学习码 ${p.playCode} · ${today()}</p>${groups.map(g=>`<div class="row"><div class="grow"><b>${esc(safeTitle(g))}${teacher?' · '+g.open+' 项待巩固或订正':''}</b><p> ${esc(g.id.startsWith('cards-paper-')?'请对照纸面练习核对原题，独立完成订正。':teacher?g.tip:familyTips[g.id.split('-')[0]])}</p></div></div>`).join('')}`
  const id=crypto.getRandomValues(new Uint32Array(2)).join('-')
- const form=`<label>知识点<select name="group">${select(Object.fromEntries(groups.map(g=>[g.id,g.title])))}</select></label><label>${teacher?'布置复练（最多为当前待练题数）':'陪练反馈'}<select name="choice">${select({...options})}</select></label>`
+ const form=`<label>知识点<select name="group">${select(Object.fromEntries(groups.map((g,i)=>['topic'+i,safeTitle(g)])))}</select></label><label>${teacher?'布置复练（最多为当前待练题数）':'陪练反馈'}<select name="choice">${select({...options})}</select></label>`
  const file=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>SAIL · ${title}</title><style>body{font:16px/1.65 system-ui;max-width:580px;margin:40px auto;padding:0 20px;background:#faf6fc;color:#39253f}h1,b{color:#84347f}.row,form{padding:18px;border-radius:18px;background:white;margin:14px 0}p{margin:6px 0}button,select{display:block;padding:10px;margin:8px 0;width:100%;font:inherit;border:1px solid #eadbec;border-radius:10px}button{background:#84347f;color:white}</style>
  <h1>SAIL · ${title}</h1>${summary}<form>${form}<button>下载回执</button></form><p>将回执文件交还学生，在「错题本 → 家校联动」导入。请仅交给对应学生。</p>
@@ -135,6 +138,7 @@ export function exportReport(p,r){
 }
 export function receive(p,data){
  const sent=p.sent?.find(x=>x.id===data.id)
+ if(sent&&/^topic\d+$/.test(data.group))data.group=sent.groups[+data.group.slice(5)]
  if(!sent||!sent.groups.includes(data.group)||!['0','1','2'].includes(data.choice))throw Error('请导入当前学生的有效回执。')
  if(p.responses?.some(x=>x.id===data.id))throw Error('这份回执已导入。')
  const teacher=sent.role==='teacher',group=topics(entries(p)).find(g=>g.id===data.group)
