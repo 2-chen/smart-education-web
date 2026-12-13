@@ -1,11 +1,15 @@
-import {student,startSpace,welcome,firstSteps} from './start.js?v=launch1'
+import {clips,voices} from './voice-bank.js'
+import {voicePanel,narrator} from './voice.js'
+import {makeStudio,creations,sharedWorks} from './workshop.js'
+import {roleLinks,roleView,roleAction} from './roles.js'
+import {student,startSpace,welcome,firstSteps} from './start.js?v=studio1'
 import {current,parseSchedule,normalize} from './bell.js?v=school2'
 import {weekly,schoolDay,lockView,classBanner,timetableRow,editor,readSchedule,importForm,sample as sampleGrid} from './timetable.js?v=school2'
 import {scanForm,scan,local,mistakeForm,readPaperText,addMistakes} from './capture.js?v=school2'
 import {readFile} from './importer.js?v=school2'
-import {settings,darkView,audioActions,disposeRecording,recordModal} from './listen.js'
+import {settings,darkView,audioActions,disposeRecording,recordModal} from './listen.js?v=studio1'
 import {games} from './games.js?v=school2'
-import {book,entries,practiceApp,familyModal,report,exportReport,receive} from './mistake-book.js?v=school2'
+import {book,entries,practiceApp,familyModal,report,exportReport,receive} from './mistake-book.js?v=studio1'
 let dark=false,bookTab='all',bookTopic='all',pendingReport
 import {setup,commons,planet,publishForm,details,shareLink,ideas} from './commons.js?v=school2'
 import {unique,output,focusOptions,scenes,contexts,planText,recipe,createLocal,priorityRows,titleOf,snapshot,unpack} from './recipes.js?v=school2'
@@ -47,7 +51,7 @@ const club=games({person:()=>p,people:()=>state.people,save,render,modal,toast})
 const get=id=>p.apps.find(a=>a.id===id)
 const deck=a=>decks[a.deck]||p.decks[a.deck]
 const devices={tablet:['tablet','平板'],watch:['watch','手表'],audio:['headphones','耳机'],bear:['paw-print','玩偶音响']}
-const pages={home:'学习首页',apps:'我的应用',book:'错题本',games:'益智乐园',commons:'共创社区',library:'知识库',lab:'实验室',plan:'学习计划',stats:'学习记录'}
+const pages={home:'学习首页',studio:'创作室',apps:'我的应用',book:'错题本',games:'益智乐园',commons:'共创社区',library:'知识库',lab:'实验室',plan:'学习计划',stats:'学习记录'}
 const modeName=a=>stepsOf(a).length>1?stepsOf(a).length+' 步练习':types[a.type].modes[a.mode]
 const deckList=t=>Object.fromEntries(Object.entries({...decks,...p.decks}).filter(([,d])=>d.type===t).map(([k,d])=>[k,d.name]))
 function modal(title,body){
@@ -107,7 +111,7 @@ function gptButton(){
 }
 function creator(){
  return `<section class="creator">
- <div class="title"><h2>${icon('sparkles',23)} AI 创作台</h2><div class="createTools">${gptButton()}${btn('manual',icon('settings-2',17)+'手动创建','text')}</div></div>
+ <div class="title"><h2>${icon('sparkles',23)} 快捷练习</h2><div class="createTools">${btn('page:studio','进入 SAIL Studio','soft')}${gptButton()}${btn('manual',icon('settings-2',17)+'手动创建','text')}</div></div>
  <form id="prompt"><input aria-label="描述想要的学习应用" placeholder="比如，本课英语每天 5 词，先选义再例句填词" maxlength="180" required><button class="primary send" aria-label="生成应用">${icon('arrow-up',22)}</button></form>
  <small class="sendNotice">${canGenerate?'创作要求会发送给 OpenAI。请勿填写个人信息。':'本地模式根据已有题型和资料组合练习。'}</small>
  <div class="examples"><span>试试这些</span>${prompts.map((s,i)=>btn('prompt:'+i,icon(['spell-check','calculator','headphones','chart-spline'][i],15)+s)).join('')}${btn('earth',icon('sprout',16)+'Unit 6 单词星球')}</div>
@@ -122,7 +126,7 @@ function shortcuts(){
 function home(){
  if(!p.apps.length){
   const intro=p.welcome?welcome(p):`<div class="intro"><div><div class="date">${date()}</div><h1>${greeting()}，${esc(p.name||'同学')}</h1></div>${btn('profile',icon('user-round')+'个人空间','soft')}</div>`
-  return intro+firstSteps(p.welcome)+(p.welcome?'':creator())
+  return intro+creations(p)+firstSteps(p.welcome)+(p.welcome?'':creator())+roleLinks('home')
  }
  let goal=0,n=0
  const featured=front(p)
@@ -133,11 +137,11 @@ function home(){
  <div class="courseBar">${btn('page:schedule',icon('calendar-days',17)+'课程表'+icon('chevron-right',14),'text')}${btn('books',icon('book-open-text',17)+'我的教材'+icon('chevron-right',14),'text')}
  <small>${Object.values(p.courses).map(c=>esc(c.book||c.unit||'')).filter(Boolean).join(' · ')||'可关联课本与学习资料'}</small>
  ${btn('page:apps','全部应用'+icon('chevron-right',15),'text')}</div>
- ${creator()}${shortcuts()}`
+ ${creations(p)}${creator()}${shortcuts()}${roleLinks("home")}`
 }
-function apps(){return head('我的应用',btn('manual',icon('plus')+'创建应用','primary'))+`<div class="cards">${p.apps.map(a=>card(a)).join('')}</div>`+creator()}
+function apps(){return head('我的应用',btn('page:studio',icon('plus')+'创作应用','primary'))+creations(p)+`<div class="cards">${p.apps.map(a=>card(a)).join('')}</div>`+creator()}
 function profile(){
- modal('个人空间',`<p>每个学生的应用和学习记录分开保存在当前浏览器。</p>${state.people.map((person,i)=>btn('switch:'+i,`<span class="avatar">${esc(person.name.slice(-1)||'我')}</span>${esc(person.name||'我的空间')}${person.grade?' · '+esc(person.grade):''}${state.people.filter(x=>x.name===person.name).length>1?' · 空间 '+(i+1):''}${i===state.index?icon('check'):''}`,'person')).join('')}
+ modal('个人空间',`${roleLinks(page)}<p>每个学生的应用和学习记录分开保存在当前浏览器。</p>${state.people.map((person,i)=>btn('switch:'+i,`<span class="avatar">${esc(person.name.slice(-1)||'我')}</span>${esc(person.name||'我的空间')}${person.grade?' · '+esc(person.grade):''}${state.people.filter(x=>x.name===person.name).length>1?' · 空间 '+(i+1):''}${i===state.index?icon('check'):''}`,'person')).join('')}
  <div class="intakeTools">${btn('add',icon('plus')+'新建学习空间','text')}${btn('fresh','从零开始','text')}</div>
  <form id="prefs"><div class="fields"><label>昵称<input name="name" required maxlength="6" value="${esc(p.name)}"></label><label>年级<input name="grade" maxlength="8" placeholder="选填" value="${esc(p.grade)}"></label></div>
  <label>朗读速度<select name="pace">${select({'0.75':'慢速','1':'标准','1.2':'稍快'},String(p.pace))}</select></label>
@@ -148,6 +152,7 @@ function edit(a,old=null,detail='',material=null){
  draft={...a};original=old;flow=stepsOf(a).slice()
  const t=types[a.type]
  modal(old?'定制应用':'创建学习应用',`
+ ${old?btn('studioEdit:'+old.id,icon('sparkles')+'在 SAIL Studio 自由改编','soft remixStudio'):''}
  ${detail?`<p class="note">${esc(detail)}</p>`:''}
  ${old||a.parent||detail?`<form id="modify"  class="inline"><input aria-label="用一句话调整" placeholder="比如，改成耳机版，先练昨天错的" maxlength="180" required><button class="soft">${canGenerate&&!material?'用 Astra 调整':'调整'}</button></form>${canGenerate&&!material?'<small class="sendNotice">调整要求和练习设置会发送给 OpenAI。请勿填写个人信息。</small>':''}`:
  `<div class="tabs">${Object.entries(types).map(([k,v])=>btn('type:'+k,icon(v.icon)+v.subject,a.type===k?'soft':'')).join('')}</div>`}
@@ -292,7 +297,9 @@ function answer(value){
   if(lessonApp&&p.room?.progress){p.room.progress.total++;p.room.progress.right+=Number(ok)}
   if(session.fix&&(!ok||session.usedHint))session.fix.clean=false
   const response=!self&&!ok?String(value).slice(0,120):undefined
-  record(p,a,session.row,ok,self?'self':a.mode,false,{at:Date.now(),device,usedHint:!!session.usedHint,partial,completedOK:session.allCorrect,activity:a.mode,subject:a.type,response})
+  const fixed=session.fix?.list[session.done-1]
+  const origin=fixed?.external?{external:true,studio:fixed.studio,course:fixed.course,skill:fixed.skill}:{}
+  record(p,a,session.row,ok,self?'self':a.mode,false,{...origin,at:Date.now(),device,usedHint:!!session.usedHint,partial,completedOK:session.allCorrect,activity:a.mode,subject:a.type,response})
   save()
  }
  render()
@@ -377,32 +384,13 @@ function watch(){
  ${result!==null?btn('next',result?'正确 · 继续':'待复习 · 继续','primary'):reveal?grades():btn('reveal','查看答案','primary')}`}</div></div></div>
  </div><div class="deviceInfo"><div class="date">${icon('watch')} 手表预览</div><h1>抬腕复习</h1><p>想好答案再翻卡。${session.preview?'试用不计入进度。':'自评结果计入今日进度。'}</p>${chooser()}${btn('device:tablet','在平板上继续'+icon('arrow-right',17),'text')}</div></div>`
 }
-const synth=window.speechSynthesis
-let speechToken=0
-function silence(){
- speechToken++
+const reader=narrator(()=>p,toast,()=>{
  clearTimeout(speechTimer);playback=null
- if(synth?.speaking||synth?.pending)synth.cancel()
-}
-function speak(lines,onEnd){
- if(!synth){silence();render();toast('当前浏览器无法朗读，请使用支持语音合成的浏览器。');return}
- const tag=speechToken
- const step=()=>{
-  if(tag!==speechToken)return
-  const word=lines.shift()
-  if(word===undefined){onEnd?.();return}
-  if(typeof word==='number'){speechTimer=setTimeout(step,word);return}
-  const u=new SpeechSynthesisUtterance(word.replaceAll('×','乘').replaceAll('÷','除以').replaceAll('−','减').replaceAll('+','加'))
-  u.lang=/[a-z]/i.test(word)?'en-US':'zh-CN'
-  const voice=synth.getVoices().find(v=>v.localService&&v.lang.replace('_','-')===u.lang)
-  if(voice)u.voice=voice
-  u.rate=0.89*p.pace
-  u.onend=step
-  u.onerror=()=>{if(tag!==speechToken)return;silence();toast('朗读未能启动，请检查设备的中英文语音包。');if(device==='bear'||device==='audio')render()}
-  synth.speak(u)
- }
- step()
-}
+ if(device==='bear'||device==='audio')render()
+})
+function silence(){clearTimeout(speechTimer);playback=null;reader.stop()}
+function speak(lines,onEnd,choice){reader.speak(lines,onEnd,choice)}
+const studio=makeStudio({person:()=>p,state,save,speak,silence,toast,online:()=>canGenerate})
 function readQuestion(){silence();speak([device==='watch'&&session.mode==='spell'?session.row[1]:session.row[0]])}
 function skip(delta){
  silence()
@@ -430,7 +418,7 @@ function play(intro=false,round=0){
  if(session.result!==null){next();if(session.end)return}
  if(playback){silence();render();return}
  const bear=device==='bear',r=session.row
- const lines=bear&&intro?['我是小帆。'+({words:'听完单词，试着读一遍。',poem:'我读上句，你来接下句。',math:'我来出题，你来心算。',cards:'听完问题，在心里想一想。'}[active().type]),300]:[]
+ const lines=bear&&intro?[clips[active().type],300]:[]
  for(let i=1;i<(p.audio?.repeat||1);i++)lines.push(r[0],700)
  lines.push(r[0],active().gap?active().gap*1000:p.audio?.gap?p.audio.gap*1000:bear?3500:2300,r[1])
  if(active().context==='sentence'&&active().type==='words'&&r[2])lines.push(500,r[2])
@@ -463,11 +451,11 @@ function focus(){
  if(focusEnd){stopFocus();silence();render();return}
  if(!remaining)remaining=focusDuration
  silence()
- if(remaining===focusDuration)speak(['我在这里陪你。我们一起安静学习'+focusDuration/60+'分钟吧。'])
+ if(remaining===focusDuration)speak([clips.start])
  focusEnd=Date.now()+remaining*1000
  focusInterval=setInterval(()=>{
   if(Date.now()>=focusEnd){
-   p.focus??=[];p.focus.push({day:today(),minutes:focusDuration/60});save();stopFocus();render();silence();speak(['时间到啦。放松一下，起来走一走吧。'])
+   p.focus??=[];p.focus.push({day:today(),minutes:focusDuration/60});save();stopFocus();render();silence();speak([clips.finish])
   }else if($('#clock'))$('#clock').textContent=focusClock()
  },250)
  render()
@@ -488,6 +476,7 @@ function listening(){
  `<div class="sound ${playback?'playing':''}">${icon('headphones',92)}<div class="wave">${Array.from({length:39},(_,i)=>`<i style="height:${9+Math.abs(Math.sin(i*1.63)*Math.cos(i*.33))*45}px;animation-delay:-${i*.08}s"></i>`).join('')}</div></div>`
  return `<div class="remote">${exit()}<div class="instrument">${player}</div>
  <div class="deviceInfo"><div class="date">${icon(bear?'paw-print':'headphones')}${bear?'玩偶音响':'耳机'}预览</div>
+ <div class="voiceSwitch">${btn('voicePick',icon('volume-2',16)+esc(voices[p.voice||'marin'])+' · 换声音','soft')}${p.voice==='system'?'':'<small>AI 配音</small>'}</div>
  ${bear?`<div class="tabs companion">${btn('follow','语音跟读',companion?'':'soft')}${btn('quiet','安静陪学',companion?'soft':'')}</div>`:''}
  ${quietMode?quiet():end?finish():`<h1>${bear?'小帆陪你学':'随身听练'}</h1>
  <p>${bear?'按一下小帆的肚子，听一听，再跟着说。':'先听题目，想好答案后再核对。'}每次最多 ${audioLimit()} 题。${session.priority.length?'优先听自己的 '+session.priority.length+' 道错题。':a.focus==='yesterday'?'昨天没有待复习的错题，先听新题。':''}</p>
@@ -624,16 +613,20 @@ async function ingest(f,data){
 function deviceStart(){
  return `<section class="panel bellLock"><span>${icon(devices[device][0],32)}</span><h1>${devices[device][1]}预览</h1><p>先选一本教材，或创建自己的练习，再到这里继续学习。</p><div class="actions">${btn('device:tablet','回到平板','soft')}${btn('books','选择教材','primary')}</div></section>`
 }
+const studioSlot=()=>'<div id="studio"></div>'
 function render(){
+ studio.cleanup()
  if(restricted()){
-  const content=lesson.mode==='closed'?lockView(p,lesson,lesson.stale):lesson.mode==='games'?club.view():lesson.mode==='create'?creator():lessonApp?study():
+  const content=lesson.mode==='closed'?lockView(p,lesson,lesson.stale):lesson.mode==='games'?club.view():lesson.mode==='create'?studioSlot():lessonApp?study():
    `<section class="panel bellLock"><h1>先选本课资料</h1><p>老师开放了${types[lessonSubject()].subject}练习。选好自己的教材和单元就可以开始。</p>${btn('books','选择教材','primary')}</section>`
   root.innerHTML='<main class="inLesson">'+classBanner(lesson)+content+'</main>'
+  if($('#studio'))studio.mount()
   if($('#answer'))$('#answer').elements.word.focus({preventScroll:true})
   return
  }
- const view=device!=='tablet'&&!session&&!(device==='bear'&&companion)?deviceStart:device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,schedule:()=>weekly(p,canGenerate,weekOffset),book:()=>book(p,bookTab,bookTopic),games:club.view,commons:shelfView,library:()=>library(p,libraryTab),stats:()=>stats(p,recordFilter),plan:()=>plan(p,dayOffset),lab:()=>lab(p)}[page]
+ const view=device!=='tablet'&&!session&&!(device==='bear'&&companion)?deviceStart:device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,studio:studioSlot,teacher:()=>roleView(p,'teacher',local),parent:()=>roleView(p,'parent',local),schedule:()=>weekly(p,canGenerate,weekOffset),book:()=>book(p,bookTab,bookTopic),games:club.view,commons:()=>sharedWorks(state,p)+shelfView(),library:()=>library(p,libraryTab),stats:()=>stats(p,recordFilter),plan:()=>plan(p,dayOffset),lab:()=>lab(p)}[page]
  root.innerHTML=header()+'<main>'+(lesson?classBanner(lesson):'')+view()+'</main>'
+ if($('#studio'))studio.mount()
  bindLab()
  if($('#topic'))$('#topic').onchange=e=>{bookTopic=e.target.value;render()}
  if($('#filter'))$('#filter').onchange=e=>{recordFilter=e.target.value;render()}
@@ -678,9 +671,10 @@ function route(){
    return modal('同学分享的学习方法',`<p>${esc(titleOf(last))} · ${planText(last.app)}</p><small>来自链接的匿名分享。加入本机书架后可以试用和改编。</small><div class="actions">${btn('close','取消','text')}${btn('join','加入书架','primary')}</div>`)
   }catch{toast('这个方法链接不完整，请重新复制。');return}
  }
- go(Object.hasOwn(devices,hash)?hash:'tablet',Object.hasOwn(pages,hash)||hash==='schedule'?hash:'home')
+ go(Object.hasOwn(devices,hash)?hash:'tablet',Object.hasOwn(pages,hash)||['schedule','teacher','parent'].includes(hash)?hash:'home')
 }
 function changeStudent(index){
+ studio.clear()
  lastSync=0;weekOffset=0
  club.exit();bookTab='all';bookTopic='all';pendingReport=null
  shelfTab='all';subject='all';offset=0;resetLab();libraryTab='decks';dayOffset=0;recordFilter='all';editDeckID=null;inspectID=null
@@ -863,6 +857,13 @@ function handle(action,id){
    }
    break
   }
+  case 'voicePick':silence();render();modal('小帆的声音',voicePanel(p,canGenerate));break
+  case 'audition':$('#voicePanel').elements.voice.value=id;speak([clips.preview],null,id);break
+  case 'voiceDemo':speak([clips.sample],null,$('#voicePanel').elements.voice.value);break
+  case 'mute':silence();break
+  case 'studioEdit':if(a){studio.editLesson(a);go('tablet','studio')}break
+  case 'project':case 'fork':studio.open(id,action==='fork');go('tablet','studio');break
+  case 'withdraw':state.artworks=state.artworks.filter(w=>w.id!==id||w.author!==p.author);commit();break
   case 'page':go('tablet',id);break
   case 'home':go('tablet');break
   case 'device':go(id,'continue');break
@@ -877,7 +878,7 @@ function handle(action,id){
   case 'firstCreate':{
    const f=$('#welcome')
    if(f)f.requestSubmit(f.querySelector('[value=skip]'))
-   $('#prompt input')?.focus();break
+   go('tablet','studio');break
   }
   case 'add':modal('新建学习空间',`<form id="new"><label>昵称<input name="name" required maxlength="6" placeholder="用昵称就好"></label><label>年级<input name="grade" maxlength="8" placeholder="选填"></label><div class="actions"><button class="primary">创建</button></div></form>`);break
   case 'clear':confirmAction('清空当前学生的练习记录？','empty','清空后，进度和错题会一起重置。应用及词表会保留。');break
@@ -990,10 +991,13 @@ function handle(action,id){
   case 'play':if(session.end)return;play(true);break
   case 'dark':dark=true;render();break
   case 'bright':dark=false;render();break
-  case 'record':silence();render();recordModal(session.row,modal,readQuestion);break
+  case 'record':silence();render();recordModal(session.row,modal,readQuestion,silence);break
   case 'listenOptions':silence();render();modal('听练设置',settings(p));break
   case 'startFocus':companion=true;go('bear','continue');break
-  case 'quiet':case 'follow':stopFocus();silence();companion=action==='quiet';render();break
+  case 'quiet':case 'follow':
+   stopFocus();silence();companion=action==='quiet'||!session;render()
+   if(action==='follow'&&!session)modal('小帆的声音',voicePanel(p,canGenerate))
+   break
   case 'focus':focus();break
   case 'minutes':case 'resetFocus':stopFocus();silence();if(id)focusDuration=+id*60;remaining=focusDuration;render();break
   case 'replay':silence();play(false,100);break
@@ -1030,6 +1034,10 @@ document.addEventListener('submit',async e=>{
  }
  if(data.name!==undefined&&!data.name.trim()){toast('请填写名称');return}
  switch(f.id){
+  case 'voicePanel':silence();p.voice=data.voice;p.cloud=!!data.cloud;commit();break
+  case 'roleFeedback':case 'rolePlan':
+   try{const msg=roleAction(p,page,f.id,data);commit();toast(msg)}catch(err){toast(err.message)}
+   break
   case 'pair':await syncRoom(data.code.trim().toUpperCase());break
   case 'timetableImport':case 'scan':case 'editTime':case 'outside':case 'sheet':await ingest(f,data);break
   case 'reward':await club.claim(data.token);break
@@ -1099,7 +1107,14 @@ document.addEventListener('submit',async e=>{
   }
   case 'new':state.people.push({...student(data),welcome:false});changeStudent(state.people.length-1);break
   case 'prefs':Object.assign(p,data,{pace:+data.pace,welcome:false});commit();break
-  case 'prompt':canGenerate?askGPT(null,true):promptToApp(f.querySelector('input').value);break
+  case 'prompt':{
+   const text=f.querySelector('input').value
+   if(!/单词|词汇|听写|英语|数学|口算|算式|古诗|背诵|卡片|错题|练习|实验|图像|函数|课文/.test(text)){
+    studio.clear();go('tablet','studio');studio.mount(text)
+   }else if(canGenerate)askGPT(null,true)
+   else promptToApp(text)
+   break
+  }
   case 'modify':canGenerate&&!generated?askGPT(config(),true):promptToApp(f.querySelector('input').value,config());break
   case 'config':{
    const a=config()
@@ -1132,7 +1147,7 @@ document.addEventListener('submit',async e=>{
 })
 dialog.addEventListener('click',e=>{if(e.target===dialog&&e.clientX<dialog.getBoundingClientRect().left)dialog.close()})
 window.addEventListener('hashchange',route)
-dialog.addEventListener('close',()=>{disposeRecording();document.body.append($('#toast'));if(!session&&!playback)silence()})
+dialog.addEventListener('close',()=>{disposeRecording();document.body.append($('#toast'));if($('#voicePanel')||!session&&!playback)silence()})
 window.addEventListener('pagehide',()=>{disposeRecording();silence();stopFocus()})
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!dialog.open){dark=false;silence();stopFocus();if(device!=='tablet')render()}
@@ -1156,6 +1171,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshLe
 if(location.origin==='http://127.0.0.1:8786'){
  fetch('/api/status').then(r=>r.json()).then(status=>{
   canGenerate=status.enabled
+  if(canGenerate)studio.refresh()
   const tools=$('.createTools')
   if(canGenerate&&tools){
    tools.querySelector('.engine')?.replaceWith(Object.assign(document.createElement('small'),{className:'engine',textContent:'GPT-6.3 Astra'}))

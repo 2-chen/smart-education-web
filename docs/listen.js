@@ -25,7 +25,7 @@ export function disposeRecording(){
  discard?.()
  discard=null
 }
-export function recordModal(row,modal,read){
+export function recordModal(row,modal,read,stop=()=>window.speechSynthesis?.cancel()){
  disposeRecording()
  const token=version
  modal('跟读回听',`<section class="voice"><h2>${esc(row[0])}</h2><p>${esc(row[1])}</p>
@@ -45,12 +45,12 @@ export function recordModal(row,modal,read){
   player.pause();player.removeAttribute('src');player.hidden=true
   if(blobURL)URL.revokeObjectURL(blobURL)
  }
- discard=()=>{release();clear();window.speechSynthesis?.cancel()}
+ discard=()=>{release();clear();stop()}
  source.onclick=()=>{player.pause();read()}
  button.onclick=async()=>{
   if(recorder?.state==='recording'){release();return}
   clear()
-  window.speechSynthesis?.cancel()
+  stop()
   button.disabled=true;source.disabled=true
   try{
    msg.textContent='等待麦克风授权…'

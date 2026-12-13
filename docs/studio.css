@@ -1,0 +1,97 @@
+.bar nav{min-width:0;overflow-x:auto;scrollbar-width:thin}
+.bar nav button,.brand,.devices,.profile{flex:none}
+@media(min-width:961px){.bar nav{gap:clamp(7px,1vw,20px)}.bar{gap:clamp(14px,1.8vw,36px)}.bar .profile{margin:0}}
+@media(max-width:640px){.creator .title{flex-wrap:wrap}.createTools{flex-wrap:wrap}}
+.roleNav,.voiceSwitch,.voicePick,.voicePick label,.voiceSample,.studioHead,.studioHead>div:last-child,.makerChat header,.makerInput>div,.previewBar,.previewBar>div,.deviceTabs{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.voiceSwitch{margin:15px 0}
+.voiceSwitch button,.roleNav button,.deviceTabs button,.previewBar button{font-size:13px;padding:0 12px;min-height:35px}
+.voicePick{justify-content:space-between;padding:12px 2px;border-top:1px solid var(--line)}
+.voicePick label{margin:0;cursor:pointer}
+.voicePick input,.voiceSample input{width:17px;height:17px;margin:0}
+.voiceSample{margin:6px 0 16px}
+.roleNav{justify-content:center;background:#fff9;width:fit-content;border-radius:14px;padding:5px;margin:24px auto 0}
+.rolePage .roleNav,dialog .roleNav{margin:0}
+.roleMetrics,.roleGrid,.studioGrid,.projectList>div,.inspiration>div{display:grid;gap:20px}
+.roleMetrics{grid-template-columns:repeat(4,1fr);margin:25px auto 20px}
+.roleMetrics>div,.makerChat,.makerPreview,.workTile{background:white;border:1px solid var(--line);border-radius:22px;box-shadow:0 5px 23px #421c5306}
+.roleMetrics>div{padding:20px 26px}
+.roleMetrics strong{display:block;font-size:28px;color:#782b79;margin-top:4px}
+.roleGrid{grid-template-columns:1.35fr 1fr;align-items:start}
+.roleGrid .panel{min-width:0}
+.roleGrid .row{padding:14px 0}
+.roleGrid .row p{margin:4px 0}
+.roleGrid form{background:#faf7fc;padding:18px;margin:20px 0;border-radius:15px}
+.roleGrid label:first-child{margin-top:0}
+.roleGrid .primary{margin-top:12px}
+.roleGrid .actions button{margin-top:0}
+.roleGrid .actions{flex-wrap:wrap}
+.roleGrid .text{padding:0 6px}
+.studioHead,.previewBar{justify-content:space-between}
+.studioHead{margin-bottom:22px}
+.studioHead h1{letter-spacing:-.04em;font-weight:730}
+.studioHead em{font-style:normal;background:var(--slai-gradient);background-clip:text;color:transparent}
+.studioHead small{display:block;margin-top:4px}
+.studioHead>div:last-child{gap:6px}
+.studioHead button{min-height:36px;padding:0 13px}
+.studioGrid{grid-template-columns:minmax(322px,33%) minmax(0,1fr);gap:24px}
+.makerChat,.makerPreview{display:flex;flex-direction:column;overflow:hidden;height:clamp(605px,75vh,790px)}
+.makerChat header{padding:14px 22px;background:linear-gradient(104deg,#fcebf5,#fcf9ff);border:0}
+.makerChat header span{font-size:12px;color:var(--muted)}
+.makerChat header b{font-size:17px}
+.makerChat img{height:48px;width:48px;object-fit:contain}
+.chatLog{overflow:auto;padding:20px;flex:1;scrollbar-width:thin}
+.chatLog p{font-size:15px;background:#f8f5fa;color:var(--ink);border-radius:4px 16px 16px;padding:12px 15px;max-width:96%;width:fit-content;margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.chatLog .user{background:#8d378a;color:white;margin-left:auto;border-radius:16px 4px 16px 16px}
+.suggest{font-size:13px;text-align:left;color:var(--accent);padding:8px 12px;border-radius:14px;border:1px solid #e9d6e6;margin-top:6px}
+.suggest:hover,.sampleIdea:hover,.workTile:hover{background:var(--wash)}
+.makerInput{padding:15px 20px 20px;border-top:1px solid var(--line)}
+.makerInput select{width:auto;border:0;background:#f9f4fa;color:var(--accent);font-size:13px;padding:7px 10px}
+.makerInput textarea{margin:12px 0 6px;resize:vertical;line-height:1.5;padding:12px 14px;max-height:180px;min-height:70px}
+.makerInput>div{justify-content:flex-end}
+.makerInput small,.makerPreview>small{display:block;font-size:12px;margin-top:10px}
+.makerPreview{background:radial-gradient(ellipse at 12% 36%,#fdeaf5,transparent 60%),radial-gradient(ellipse at 100% 85%,#eee6fc,transparent 70%),#fffcff;padding:0 24px 15px}
+.previewBar{min-height:62px;border-bottom:1px solid #55205910;font-size:16px;overflow-wrap:anywhere}
+.previewBar>div{gap:0}
+.deviceTabs{justify-content:center;margin:10px auto;gap:4px}
+.deviceTabs .soft{background:white;box-shadow:0 1px 6px #7e256111}
+.inspiration{margin:auto;text-align:center;max-width:480px;width:95%;padding-bottom:24px}
+.inspiration>span{display:inline-grid;place-items:center;color:#9d3883;width:68px;height:68px;background:white;border-radius:23px;box-shadow:0 10px 28px #96377715}
+.inspiration h2{display:block;font-size:25px;margin-top:20px}
+.inspiration p{margin:8px 0 24px}
+.inspiration>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sampleIdea{padding:14px 18px;justify-content:flex-start;background:#fffc;border-radius:16px;border:1px solid white;box-shadow:0 4px 24px #78286e08;gap:12px;text-align:left}
+.sampleIdea span,.workTile span{font-size:26px;display:grid;place-items:center;min-width:44px;height:44px;border-radius:14px;background:#fbeaf4}
+.sampleIdea.space span{background:#efe6fe}.sampleIdea.ocean span{background:#e2edff}.sampleIdea.sun span{background:#fff1d8}
+.stage{min-height:0;flex:1;display:grid;place-items:center;grid-template-rows:100%;grid-template-columns:100%}
+.runBox{height:100%;width:100%;max-width:680px;overflow:hidden;border-radius:20px;box-shadow:0 5px 24px #49134b13;border:4px solid white}
+.runBox iframe{border:0;width:100%;height:100%;display:block}
+.stage.watch .runBox{width:min(245px,100%);height:min(300px,100%);border:10px solid #35243d;border-radius:46px}
+.stage:is(.bear,.audio) .runBox{max-width:390px}
+.makerPreview>small{text-align:center}
+.projectModal textarea{width:100%;font:13px/1.65 ui-monospace,monospace}
+.projectModal small{color:#a62352}
+.projectList{margin:20px 0 26px}
+.projectList>div{display:flex;flex-wrap:wrap;margin-top:14px;gap:10px}
+.workTile{padding:14px 18px;gap:14px;border-radius:17px;max-width:100%;overflow-wrap:anywhere}
+.remixStudio{margin-bottom:18px}
+@media(max-width:960px){
+ .studioGrid{grid-template-columns:300px minmax(0,1fr);gap:12px}
+ .makerPreview{padding-inline:12px}.sampleIdea{flex-direction:column;text-align:center;padding:10px;gap:5px}
+ .roleMetrics,.roleGrid{gap:12px}.roleMetrics>div{padding:18px}.roleGrid .panel{padding:20px}
+}
+@media(max-width:760px){
+ .voiceSwitch{justify-content:center}
+ .studioGrid,.roleGrid{grid-template-columns:minmax(0,1fr)}
+ .roleMetrics{grid-template-columns:repeat(2,1fr)}.roleMetrics strong{font-size:21px}
+ .roleNav{gap:0}.roleNav button{padding:0 9px}
+ .studioHead button{font-size:13px;padding:0 9px}
+ .studioHead{gap:13px;margin-bottom:16px}
+ .makerChat{height:auto}.makerChat header{padding:6px 15px}.makerChat img{height:34px;width:34px}
+ .chatLog{padding:12px 14px;max-height:170px;flex:auto}.chatLog p{margin-bottom:5px;font-size:14px;padding:8px 12px}
+ .makerInput{padding:10px 14px}.makerInput textarea{height:68px;margin:7px 0}.makerInput button{min-height:34px}
+ .makerPreview{height:585px;padding-inline:10px}.makerPreview:has(.inspiration){height:auto}
+ .previewBar{min-height:48px}.inspiration{padding:14px 0 22px}.inspiration h2{margin:0;font-size:20px}
+ .inspiration>span{display:none}.inspiration p{font-size:13px;margin:3px 0 14px}
+ .deviceTabs button,.previewBar button{padding:0 6px;font-size:12px}.deviceTabs{margin:5px auto;gap:1px}
+ .suggest{display:inline-flex;margin-right:4px;padding:6px 9px}
+}

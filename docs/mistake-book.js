@@ -69,7 +69,7 @@ export function entries(p){
 function topics(items){
  const result=new Map()
  for(const x of items){
-  if(!result.has(x.group))result.set(x.group,{id:x.group,title:(x.course||types[x.type].subject)+' · '+x.skill,tip:x.tip,open:0,total:0})
+  if(!result.has(x.group))result.set(x.group,{id:x.group,title:(x.course||types[x.type].subject)+' · '+x.skill,studio:x.studio,tip:x.tip,open:0,total:0})
   const g=result.get(x.group)
   if(x.stage!==2&&diagnosis(x).startsWith('小数点'))g.tip='留意小数点的位置。先估算一下结果的大小，再按步骤验算。'
   g.total++
@@ -120,8 +120,9 @@ export function report(p,role){
  const groups=topics(entries(p)).filter(g=>g.open)
  const title=teacher?'教师复练建议':'家庭陪练单'
  if(!groups.length)return null
- const safeTitle=g=>g.id.startsWith('cards-paper-')?'纸面练习 '+(groups.indexOf(g)+1):g.title
- const summary=`<p>学习码 ${p.playCode} · ${today()}</p>${groups.map(g=>`<div class="row"><div class="grow"><b>${esc(safeTitle(g))}${teacher?' · '+g.open+' 项待巩固或订正':''}</b><p> ${esc(g.id.startsWith('cards-paper-')?'请对照纸面练习核对原题，独立完成订正。':teacher?g.tip:familyTips[g.id.split('-')[0]])}</p></div></div>`).join('')}`
+ const safeTitle=g=>g.id.startsWith('cards-paper-')?(g.studio?'创作室练习 ':'纸面练习 ')+(groups.indexOf(g)+1):g.title
+ const overview=groups.map(g=>`<div class="row"><div class="grow"><b>${esc(safeTitle(g))}${teacher?' · '+g.open+' 项待巩固或订正':''}</b><p> ${esc(g.id.startsWith('cards-paper-')?(g.studio?'请打开创作室作品，调整参数后再试一次。':'请对照纸面练习核对原题，独立完成订正。'):teacher?g.tip:familyTips[g.id.split('-')[0]])}</p></div></div>`).join('')
+ const summary=`<p>学习码 ${p.playCode} · ${today()}</p>${overview}`
  const id=crypto.getRandomValues(new Uint32Array(2)).join('-')
  const form=`<label>知识点<select name="group">${select(Object.fromEntries(groups.map((g,i)=>['topic'+i,safeTitle(g)])))}</select></label><label>${teacher?'布置复练（最多为当前待练题数）':'陪练反馈'}<select name="choice">${select({...options})}</select></label>`
  const file=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -129,7 +130,7 @@ export function report(p,role){
  <h1>SAIL · ${title}</h1>${summary}<form>${form}<button>下载回执</button></form><p>将回执文件交还学生，在「错题本 → 家校联动」导入。请仅交给对应学生。</p>
  <script>document.querySelector('form').onsubmit=e=>{e.preventDefault();const value={id:'${id}',...Object.fromEntries(new FormData(e.target))};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(value)],{type:'application/json'}));a.download='SAIL-${title}-回执.json';a.click()}</script></html>`
  const preview=summary+'<fieldset disabled>'+form+'</fieldset><div class="actions">'+btn('book-share','返回','text')+btn('book-download:'+role,'下载'+title,'primary')+'</div>'
- return {id,file,groups:groups.map(g=>g.id),title,role,preview}
+ return {id,file,groups:groups.map(g=>g.id),title,role,preview,overview,form}
 }
 export function exportReport(p,r){
  p.sent??=[]

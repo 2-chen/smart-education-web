@@ -33,7 +33,7 @@ export function welcome(p){
 }
 export function firstSteps(isNew=false){
  const actions=[
-  isNew?['firstCreate','sparkles','AI 创作','说说你想做什么练习']:['books','book-open-text','选择教材','从课本里的一个单元开始'],
+  isNew?['firstCreate','sparkles','SAIL Studio','和小帆一起创造应用']:['books','book-open-text','选择教材','从课本里的一个单元开始'],
   ['import','file-up','导入资料','用自己的词表或题目练习'],
   ['page:schedule','calendar-days','安排课表','添加课程和上课时间']
  ]

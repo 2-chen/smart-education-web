@@ -1,0 +1,265 @@
+import {btn,esc,icon,select} from './ui.js'
+import {unique,output} from './recipes.js?v=school2'
+import {makeApp,record,decks,pool} from './model.js?v=school2'
+import {courseApp} from './courses.js?v=launch1'
+import {entries} from './mistake-book.js?v=school2'
+import {mountStage} from './stage.js'
+import {validateProject,revise} from './program.js'
+import {ideas,localEdit} from './inspiration.js'
+
+const last=work=>work.history.at(-1).project
+const chip=(action,text,cls='soft')=>`<button type="button" class="${cls}" data-make="${action}">${text}</button>`
+const initial='我可以陪你把想法做成应用。你想解决什么问题，或者创造一个怎样的世界？'
+const samples=['改成夜空配色','加一个记录框','加一分钟倒计时']
+const assistant=text=>({role:'assistant',text})
+const empty=()=>({chat:[assistant(initial)],choices:[],mode:'tablet',project:null,memory:null,material:'',work:null})
+const tile=(item,act)=>btn(act,`<span>${esc(item.icon)}</span><b>${esc(item.title)}</b>${icon('chevron-right',15)}`,'workTile')
+export function creations(p){
+ return p.works?.length?`<section class="projectList"><h2>我的创作</h2><div>${p.works.map(w=>tile(last(w),'project:'+w.id)).join('')}</div></section>`:''
+}
+export function sharedWorks(state,p){
+ const rows=(state.artworks||[]).map(w=>tile(w.project,'fork:'+w.id)+(p.author===w.author?btn('withdraw:'+w.id,'撤回','text'):''))
+ return rows.length?`<section class="projectList"><h2>创作室作品 · 本机共创</h2><div>${rows.join('')}</div></section>`:''
+}
+export function makeStudio({person,state,save,speak,silence,toast,online}){
+ let s=empty(),detach,holder,pending,serial=0
+ function cleanup(){
+  serial++
+  pending?.abort();pending=null
+  detach?.();detach=null;holder=null
+ }
+ function clear(){cleanup();s=empty()}
+ function getWork(id){return person().works?.find(w=>w.id===id)}
+ function open(id,fork=false){
+  clear()
+  const shared=fork&&state.artworks?.find(w=>w.id===id)
+  const work=!fork&&getWork(id)
+  if(shared||work){
+   s.work=work||null;s.project=structuredClone(shared?shared.project:last(work))
+   s.memory=work?.memory||null
+   s.chat=[assistant(shared?'这是同学的作品副本，试着改出自己的版本吧。':'作品已打开。想改哪一部分？')]
+   s.choices=samples
+  }
+ }
+ function editLesson(a){
+  clear()
+  const rows=pool(a,person()).slice(0,5)
+  const safe=v=>String(v).replace(/[|<>\r\n]/g,' ').slice(0,75)
+  const lines=['page|main|练一练','hero|📖|'+safe(a.name)+'|把这组练习变成自己的应用。',...rows.map(r=>'ask|'+safe(r[0])+'|'+safe(r[1])+'|'+safe(r[2]||'换个思路，再试试。'))]
+  try{
+   s.project=validateProject({title:a.name.slice(0,42),theme:'berry',icon:'📖',lines})
+   s.private=!decks[a.deck]
+   s.chat=[assistant('我把这组资料做成了副本。想把它改成什么？原来的练习会保留。')]
+   s.choices=['改成闯关故事','加一个记录框','给每道题加上场景']
+  }catch{toast('请在创作室里重新描述想做的应用。')}
+ }
+ function commit(project,label){
+  const p=person()
+  const work=s.work||{id:unique(),history:[]}
+  if(!revise(work,project,label))return
+  if(!s.work){
+   p.works??=[]
+   p.works.unshift(work);s.work=work
+  }
+  work.private=!!(s.private||work.private)
+  work.memory=s.memory=s.memory?.notes?{notes:s.memory.notes}:null;s.project=last(work)
+  save()
+ }
+ function remember(){
+  if(!s.work||!s.project)return
+  s.work.memory=s.memory;save()
+ }
+ function recordAnswer({question,right,hint,ok}){
+  const p=person()
+  if(!s.work||!question||!right)return
+  const key=s.work.deck??=unique()
+  const d=p.decks[key]??={type:'cards',name:s.project.title+' · 创作练习',rows:[]}
+  const row=[question,right,hint]
+  if(!d.rows.some(x=>x[0]===question&&x[1]===right))d.rows.push(row)
+  record(p,makeApp('cards',{id:s.work.id,name:s.project.title,deck:key,mode:'write'}),row,ok,'write',false,
+   {course:'创作室',skill:s.project.title,external:true,studio:true,at:Date.now(),device:s.mode,subject:'cards'})
+  save()
+ }
+ function bind(){
+  detach?.();detach=null
+  if(!s.project||!holder?.isConnected)return
+  const extra=localPractice()
+  const lines=[...s.project.lines]
+  const first=lines.findIndex(x=>x.startsWith('page|'))
+  const next=lines.findIndex((x,i)=>i>first&&x.startsWith('page|'))
+  if(extra.length>1&&lines.length<=70)lines.splice(next<0?lines.length:next,0,...extra.slice(0,72-lines.length))
+  else if(s.material)toast('本页没有足够空间或没有可附加的题目。')
+  const project={...s.project,lines}
+  try{
+   detach=mountStage(holder.querySelector('.runBox'),project,s.mode,s.memory,({kind,value})=>{
+    if(kind==='memory'){s.memory=value;remember()}
+    if(kind==='answer')recordAnswer(value)
+    if(kind==='speak')speak([value])
+    if(kind==='read')speak(value.flatMap(line=>[line,700]))
+    if(kind==='stop')silence()
+   })
+  }catch(e){holder.querySelector('.runBox').textContent=e.message}
+ }
+ function localPractice(){
+  const p=person()
+  if(!s.material)return []
+  let rows=[]
+  if(s.material==='wrong')rows=entries(p).filter(x=>x.stage<2&&x.available).slice(0,3).map(x=>x.row)
+  else{
+   const a=courseApp(p,s.material)
+   if(a)rows=pool(a,p).slice(0,3)
+  }
+  if(!rows.length)return []
+  const safe=v=>String(v).slice(0,80).replace(/[|={}<>@\r\n]/g,' ')
+  return ['text|📚 我的练习',...rows.map(r=>'ask|'+safe(r[0])+'|'+safe(r[1])+'|再想一想，试试独立回答。')].filter(l=>!/(https?:|www\.|\d{8})/i.test(l))
+ }
+ function redraw(){
+  if(!holder?.isConnected)return
+  silence()
+  const p=person(),project=s.project
+  const machine=online()&&!s.work?.private&&!s.private
+  const options={'':'自由创作'}
+  if(p.courses.words)options.words='附上本课英语'
+  if(p.courses.math)options.math='附上本课数学'
+  if(entries(p).some(x=>x.stage<2&&x.available))options.wrong='附上我的错题'
+  holder.innerHTML=`<div class="studioHead"><div><h1>SAIL <em>Studio</em></h1><small>${machine?'GPT-6.3 Astra · 对话创作':'本地模式 · 体验范例或编辑作品代码'}</small></div>
+   <div>${chip('new',icon('plus',16)+'新建')}${chip('mine','我的作品')}${project?chip('history','历史版本')+chip('share','分享','primary'):''}</div></div>
+   <div class="studioGrid">
+   <section class="makerChat">
+   <header><img src="art/bear.svg" alt=""><b>小帆</b><span>${pending?'正在设计…':'创作搭档'}</span></header>
+   <div class="chatLog" aria-live="polite">
+   ${s.chat.map(m=>`<p class="${m.role}">${esc(m.text)}</p>`).join('')}
+   ${pending?'<p class="assistant waiting">正在搭建作品…</p>':s.choices.map((v,i)=>chip('idea:'+i,esc(v),'suggest')).join('')}
+   </div>
+   <form class="makerInput">
+   <select aria-label="关联学习资料">${select(options,s.material)}</select>
+   <textarea aria-label="创作想法" ${pending?'disabled':''} required maxlength="320" rows="3" placeholder="${project?'说说想改哪里…':'想做一个有机器人服务员的太空餐厅…'}">${esc(s.input||'')}</textarea>
+   <div>${pending?chip('cancel','停止生成'):`<button value="guide" class="text">${machine?'聊一聊':'试试看'}</button><button value="build" class="primary">${icon('sparkles',16)} ${project?'生成新版':'直接生成'}</button>`}</div>
+   <small>${machine?'创作描述和当前作品会发送给 OpenAI，请勿填写个人信息。':'本地支持打开范例、改名、换色、加笔记和计时。'}${s.material?' 个人练习只在预览时附加。':''}</small></form>
+   </section>
+   <section class="makerPreview">
+    <div class="previewBar"><b>${esc(project?.title||'实时预览')}</b><div>${project?chip('source','代码','text')+chip('copy','存为副本','text'):''}</div></div>
+    ${project?`<div class="deviceTabs">${Object.entries(output).map(([key,label])=>chip('mode:'+key,label,s.mode===key?'soft':'text')).join('')}${chip('stop','停止朗读','text')}</div>
+     <div class="stage ${s.mode}"><div class="runBox"></div></div><small>${s.work?'已保存在本机 · '+s.work.history.length+' 个版本':'作品预览 · 保存后计入学习记录'}</small>`:
+     `<div class="inspiration"><span>${icon('wand-sparkles',32)}</span><h2>从一个想法开始</h2><p>写下自己的点子，或拆开一个作品，看看它是怎么做的。</p><div>${ideas.map((item,i)=>chip('example:'+i,'<span>'+esc(item.icon)+'</span>'+esc(item.title),'sampleIdea '+item.theme)).join('')}</div></div>`}
+   </section>
+   </div><dialog class="projectModal"></dialog>`
+  const log=holder.querySelector('.chatLog')
+  log.scrollTop=log.scrollHeight
+  const f=holder.querySelector('form')
+  f.querySelector('select').onchange=e=>{s.material=e.target.value;redraw()}
+  f.querySelector('textarea').oninput=e=>s.input=e.target.value
+  f.onsubmit=e=>{e.preventDefault();submit(s.input,e.submitter?.value||'guide')}
+  bind()
+ }
+ function dialog(title,body){
+  const el=holder.querySelector('dialog')
+  el.innerHTML=`<div class="title"><h2>${title}</h2>${chip('dismiss',icon('x'),'plain')}</div>${body}`
+  el.showModal()
+  return el
+ }
+ async function submit(text,mode){
+  if(!text?.trim()||pending)return
+  text=text.trim()
+  if(/https?:|www\.|@|\d{7}|[<>]|sk-[\w-]{12}/i.test(text))return toast('请用学习主题描述想法，别填链接、代码或个人信息。')
+  s.chat.push({role:'user',text});s.input=''
+  const token=++serial
+  const machine=online()&&!s.work?.private&&!s.private
+  try{
+   let result
+   if(machine){
+    pending=new AbortController();redraw()
+    const course=person().courses[s.material]?.deck
+    const response=await fetch('/api/design',{method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({mode,project:s.project,course:decks[course]?course:null,messages:s.chat.slice(-10)}),
+     signal:AbortSignal.any([pending.signal,AbortSignal.timeout(85000)])})
+    if(!response.ok)throw Error()
+    result=await response.json()
+   }else{
+    const project=localEdit(text,s.project)
+    result={project,message:project?'可以在右边试用，再告诉我想改哪里。':s.project?'可以试试下面的修改，或打开代码自由编辑。':'本地模式可以从下面的范例开始。用本机 Astra 版可以自由描述新作品。',choices:s.project||project?samples:ideas.map(x=>x.title)}
+   }
+   if(token!==serial)return
+   if(result.project)commit(result.project,s.work?'对话修改':'创建作品')
+   s.chat.push(assistant(result.message));s.choices=result.choices
+  }catch{
+   if(token!==serial)return
+   s.input=text;s.chat.pop()
+   s.chat.push(assistant('这次没能完成。想法已保留，可以稍后重试，或把需求分成两步。'))
+  }finally{
+   if(token===serial){pending=null;redraw()}
+  }
+ }
+ function click(e){
+  const b=e.target.closest('[data-make]')
+  if(!b)return
+  const [cmd,arg]=b.dataset.make.split(':')
+  if(cmd==='dismiss')return holder.querySelector('dialog').close()
+  if(cmd==='stop')return silence()
+  if(cmd==='cancel'){pending?.abort();serial++;pending=null;s.input=s.chat.pop()?.text;redraw();return}
+  if(pending)return toast('可以先停止生成。')
+  const p=person()
+  if(cmd==='new')s=empty()
+  if(cmd==='delete')return dialog('删除作品？','<p>删除这个作品及其版本、笔记和本机分享。已完成的学习记录会保留。</p>'+chip('remove','确认删除','danger'))
+  if(cmd==='remove'){
+   const id=s.work.id
+   p.works=p.works.filter(w=>w.id!==id)
+   state.artworks=state.artworks?.filter(w=>w.work!==id||w.author!==p.author)
+   s=empty();save()
+  }
+  if(cmd==='mine'){
+   return dialog('我的作品',(p.works||[]).map(w=>chip('open:'+w.id,esc(last(w).icon+' '+last(w).title),'person')).join('')||'<p>创作一个应用后会自动保存在这里。</p>')
+  }
+  if(cmd==='open'){
+   const el=holder;open(arg);holder=el
+  }
+  if(cmd==='mode')s.mode=arg
+  if(cmd==='example'){
+   const material=s.material
+   s=empty();s.material=material
+   commit(ideas[+arg],'从范例开始')
+   s.chat=[assistant('我给你留了一份可以自由改的副本。试试它，再告诉我你想加什么。')];s.choices=samples
+  }
+  if(cmd==='idea')return submit(s.choices[+arg],'build')
+  if(cmd==='copy'){
+   const project=s.project,isPrivate=s.private||s.work?.private
+   s=empty();s.private=isPrivate;commit({...project,title:project.title.slice(0,36)+' 副本'},'保存副本')
+   s.chat=[assistant('副本已保存。你可以继续改动。')];s.choices=samples
+  }
+  if(cmd==='history')return dialog('最近 12 个版本',s.work?s.work.history.map((v,i)=>chip('restore:'+i,esc('V'+(i+1)+' · '+v.project.title+' · '+v.label),'person')).reverse().join('')+chip('delete','删除作品','danger'):'<p>先保存一个副本。</p>')
+  if(cmd==='restore'){
+   commit(s.work.history[+arg].project,'恢复 V'+(+arg+1));s.chat=[assistant('已恢复。你可以在历史版本里找回之前的作品。')];s.choices=samples
+  }
+  if(cmd==='source'){
+   const el=dialog('作品代码',`<p>修改页面、数字和按钮动作。应用后自动保存一个版本。</p><details><summary>查看指令示例</summary><p>每行是一条指令，按顺序执行。把变量放在页面前面。</p><pre>var|n|1
+page|main|我的计数器
+stat|已经读了|n|页
+button|再读一页|set n n+1
+button|归零|set n 0
+note|memo|我想记下…</pre><p>可选配色有 berry、space、sun、ocean。</p></details><textarea rows="14" spellcheck="false" aria-label="作品代码">${esc(JSON.stringify(s.project,null,2))}</textarea><small role="alert"></small><div class="actions">${chip('apply','应用修改','primary')}</div>`)
+   return el
+  }
+  if(cmd==='apply'){
+   const el=holder.querySelector('dialog')
+   try{commit(JSON.parse(el.querySelector('textarea').value),'编辑代码')}catch(err){el.querySelector('small').textContent=err instanceof SyntaxError?'请检查括号、引号和逗号。':err.message;return}
+  }
+  if(cmd==='share'){
+   if(s.private||s.work?.private)return toast('使用个人资料的作品仅保存在自己的空间。')
+   return dialog('分享到本机共创社区',`<p>同一浏览器的其他学习空间将能查看和改编《${esc(s.project.title)}》。请先检查作品代码，确认没有个人信息。对话、练习记录、笔记和附加的个人题目留在你的空间。</p>${chip('publish','确认分享','primary')}`)
+  }
+  if(cmd==='publish'){
+   if(s.private||s.work?.private)return
+   if(!s.work)commit(s.project,'保存副本')
+   state.artworks??=[]
+   state.artworks.unshift({id:unique(),author:p.author,work:s.work?.id,project:structuredClone(s.project)});save();toast('已分享，可在共创社区撤回。')
+  }
+  redraw()
+ }
+ function mount(text){
+  holder=document.querySelector('#studio')
+  holder.onclick=click
+  redraw()
+  if(text){s.input=text;redraw();holder.querySelector('textarea').focus()}
+ }
+ return {mount,cleanup,clear,open,editLesson,refresh(){if(holder?.isConnected&&!pending)redraw()}}
+}
