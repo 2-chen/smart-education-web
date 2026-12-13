@@ -1,9 +1,9 @@
-import {types,decks,today,makeApp,seed,record,count,mistakes,nextRow,parse,pool} from './model.js'
+import {library,filterRows,showImport,inspectBody} from './library.js'
+import {extract} from './importer.js'
+let libraryTab='decks',editDeckID=null,inspectID=null
+import {btn,ib,icon,esc,select,head,empty} from './ui.js'
+import {reviewSchedule,periods,styles,orders,modeLabel,types,decks,today,makeApp,seed,record,count,mistakes,nextRow,parse,pool} from './model.js'
 const $=s=>document.querySelector(s), root=$('#app'), dialog=$('#dialog')
-const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const icon=(name,size=19)=>`<svg aria-hidden="true" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="art/icons.svg#${name}"/></svg>`
-const btn=(action,label,cls='',attr='')=>`<button type="button" class="${cls}" data-act="${action}" ${attr}>${label}</button>`
-const ib=(action,i,label,cls='')=>btn(action,icon(i),cls,`aria-label="${label}" title="${label}"`)
 const key='zhixu-study-v1'
 let state
 try{state=JSON.parse(localStorage.getItem(key))}catch{}
@@ -18,7 +18,6 @@ const deck=a=>decks[a.deck]||p.decks[a.deck]
 const devices={tablet:['tablet','平板'],watch:['watch','手表'],audio:['headphones','耳机'],bear:['paw-print','玩偶音响']}
 const pages={home:'学习首页',apps:'我的应用',library:'知识库',stats:'学习记录'}
 const modeName=a=>types[a.type].modes[a.mode]
-const select=(values,val)=>Object.entries(values).map(([k,v])=>`<option value="${k}" ${k===val?'selected':''}>${esc(v)}</option>`).join('')
 const deckList=t=>Object.fromEntries(Object.entries({...decks,...p.decks}).filter(([,d])=>d.type===t).map(([k,d])=>[k,d.name]))
 function modal(title,body){
  document.body.append($('#toast'))
@@ -48,7 +47,7 @@ function card(a){
  <span class="primary">${done?'再练一组':n?'继续学习':'开始学习'}${icon('arrow-right',17)}</span>
  </button>
  <div class="links">
- ${btn('alt:'+a.id,icon(a.type==='math'?'calculator':'headphones',17)+(a.type==='words'?'单词听写':a.type==='math'?'换种口算':'听诗跟读'))}
+ ${btn('alt:'+a.id,icon(a.type==='math'?'calculator':'headphones',17)+(a.type==='words'?'单词听写':a.type==='math'?'换种口算':a.type==='cards'?'听题复习':'听诗跟读'))}
  ${btn('mistakes:'+a.id,icon('book-marked',17)+(a.type==='words'?'错词本':'错题本'))}
  ${btn('edit:'+a.id,icon('sliders-horizontal',17)+'定制应用')}
  </div></article>`
@@ -70,12 +69,7 @@ function home(){
  ${p.apps.length>2?btn('page:apps','查看全部 '+p.apps.length+' 个应用'+icon('chevron-right',16),'text all'):''}
  ${creator()}`
 }
-const head=(title,actions='')=>`<div class="title section"><h1>${title}</h1>${actions}</div>`
-const empty=s=>`<div class="panel empty">${s}</div>`
 function apps(){return head('我的应用',btn('manual',icon('plus')+'创建应用','primary'))+`<div class="cards">${p.apps.map(card).join('')}</div>`+creator()}
-function library(){
- return head('我的知识库',btn('import',icon('plus')+'导入词表','primary'))+`<div class="panel">${Object.entries({...p.decks,...decks}).map(([id,d])=>`<div class="row"><div class="tile ${d.type}">${icon(types[d.type].icon,23)}</div><div class="grow"><b>${esc(d.name)}</b><small>${types[d.type].subject} · ${d.rows?.length||64} 条${decks[id]?' · 内置':' · 我的词表'}</small></div>${btn('inspect:'+id,'查看','text')}${btn('use:'+id,'创建练习','soft')}</div>`).join('')}</div>`
-}
 function stats(){
  const all=p.logs.slice().reverse(), list=all.filter(l=>l.day===today())
  const correct=list.filter(l=>l.ok).length
@@ -102,37 +96,39 @@ function edit(a,old=null,detail=''){
  <label>学习资料<select name="deck">${select(deckList(a.type),a.deck)}</select></label>
  <div class="fields"><label>练习方式<select name="mode">${select(t.modes,a.mode)}</select></label>
  <label>每天练几${t.unit}<input type="number" name="goal" min="1" max="50" required value="${a.goal}"></label></div>
- <label class="checkbox"><input type="checkbox" name="adaptive" ${a.adaptive?'checked':''}>优先复习错题，间隔两题再练</label>
+ <label class="checkbox"><input type="checkbox" name="adaptive" ${a.adaptive?'checked':''}>优先复习错题</label>
+ <details class="rules" ${a.style&&a.style!=='standard'||a.period&&a.period!=='any'||a.order&&a.order!=='normal'?'open':''}><summary>学习时段、复习规则和显示方式</summary>
+ <div class="fields"><label>学习时段<select name="period">${select(periods,a.period)}</select></label>
+ <label>出题顺序<select name="order">${select(orders,a.order)}</select></label>
+ <label>错题间隔<input name="interval" type="number" min="1" max="10" value="${a.interval||2}"></label>
+ <label>练习页面<select name="style">${select(styles,a.style)}</select></label></div></details>
  <div class="preview"></div>
- <div class="actions">${old?`${btn('delete:'+a.id,'删除','danger')}${old.previous?btn('undo:'+a.id,'恢复上一版','text'):''}${btn('pin:'+a.id,'置顶','text')}`:''}
+ <div class="actions">${old?`${btn('delete:'+a.id,'删除','danger')}${btn('duplicate:'+a.id,'复制','text')}${old.previous?btn('undo:'+a.id,'恢复上一版','text'):''}${btn('pin:'+a.id,'置顶','text')}`:''}
  <button class="primary">${old?'保存修改':'添加到首页'}</button></div>
  </form>`)
  $('#config').oninput=showPreview;showPreview()
 }
 function config(){
  const data=Object.fromEntries(new FormData($('#config')))
- return {...draft,...data,name:data.name.trim(),goal:+data.goal,adaptive:!!data.adaptive}
+ return {...draft,...data,name:data.name.trim(),interval:+data.interval,goal:+data.goal,adaptive:!!data.adaptive}
 }
 function showPreview(){
  const a=config(),row=pool(a,p)[0]
- $('.preview').innerHTML=`<small>题目预览 · ${modeName(a)}</small><b>${esc(question(a,row))}</b><span>${esc(solution(a,row))}</span>`
+ $('.preview').innerHTML=`<small>题目预览 · ${modeName(a)}</small><b>${esc(question(a,row))}</b><span>答案　${esc(solution(a,row))}</span>`
 }
 function promptToApp(s,base){
  const a=parse(s,base)
- if(!a){toast(base?'试试修改题量、题型或错题顺序':'目前可创建单词、古诗或口算练习，请写明其中一类。');return}
- edit(a,base?original:null,'本地规则预览 · '+deck(a).name+' · '+modeName(a)+' · 每天 '+a.goal+' '+types[a.type].unit+'。可继续调整下方设置。')
-}
-function importForm(){
- modal('导入个人词表',`<form id="import"><label>词表名称<input name="name" required maxlength="16" placeholder="例如，Unit 3"></label><label>每行一组英文和中文，用空格或逗号隔开<textarea rows="7" name="content" required maxlength="12000" placeholder="library 图书馆&#10;garden 花园&#10;playground 操场"></textarea></label><p>请使用学习词汇，避免填入个人信息。</p><div class="actions"><button class="primary">保存词表</button></div></form>`)
+ if(!a){toast(base?'试试修改题量、题型或错题顺序':'目前可创建单词、古诗、闪卡或口算练习，请写明其中一类。');return}
+ edit(a,base?original:null,'本地规则预览 · '+deck(a).name+' · '+modeName(a)+' · 每天 '+a.goal+' '+types[a.type].unit)
 }
 function inspect(id){
+ inspectID=id
  const d=deck({deck:id})
- modal(esc(d.name),`<div class="title">${d.rows?d.rows.length+' 条':'乘法示例'}${btn('use:'+id,'用这份资料创建','soft')}</div>`+
- (d.rows||pool(makeApp('math'),p)).map(r=>`<div class="row"><b class="grow">${esc(r[0])}</b>${esc(r[1])}</div>`).join(''))
+ modal(esc(d.name),inspectBody(id,d,p))
 }
 const question=(a,r)=>({spell:r[1],listen:'听音选出词义',dict:'听音写出单词',recall:r[0]+'，____。',line:r[0]+'，'}[a.mode]||r[0])
 const solution=(a,r)=>['spell','dict'].includes(a.mode)?r[0]:r[1]
-const normalized=s=>s.toLowerCase().replace(/[，。？！、.,!?\s]/g,'')
+const normalized=s=>s.normalize('NFKC').toLowerCase().replace(/[，。？！、.,!?\s]/g,'')
 const active=()=>session?get(session.id):p.apps[0]
 function begin(a,mode=a.mode,queue=null){
  silence()
@@ -145,7 +141,7 @@ function next(){
  if(session.done>=session.limit){session.end=true;render();return}
  const row=session.queue?.[session.done]||nextRow(p,a)
  const other=[...new Set(pool(a,p).map(r=>r[1]))].filter(s=>s!==row[1]).sort(()=>Math.random()-.5).slice(0,3)
- Object.assign(session,{row,answers:[...other,row[1]].sort(()=>Math.random()-.5),reveal:false,result:null})
+ Object.assign(session,{row,answers:[...other,row[1]].sort(()=>Math.random()-.5),reveal:false,result:null,hint:false})
  render()
  if(device==='tablet'&&['dict','listen'].includes(a.mode))readQuestion()
 }
@@ -156,32 +152,59 @@ function answer(value){
  const self=typeof value==='boolean'
  const ok=self?value:normalized(value)===normalized(solution(a,session.row))
  session.result=ok;session.done++;session.right+=Number(ok)
- record(p,a,session.row,ok,self?'self':a.mode);save();render()
+ record(p,a,session.row,ok,self?'self':a.mode,false,{at:Date.now(),device,usedHint:!!session.hint});save();render()
 }
 function finish(){
  return `<div class="finish">${icon('circle-check',44)}<h2>本组练习完成</h2><p>共 ${session.done} 题，答对 ${session.right} 题</p>${btn('restart','再练一组','primary')}${btn('home','回到首页','text')}</div>`
 }
 const grades=()=>`<div class="grades">${btn('no','再练一次','soft')}${btn('yes','记住了','primary')}</div>`
+function explain(){
+ const {row}=session
+ const a=active()
+ let tip=row[2]||''
+ if(a.type==='math'){
+  const [x,op,y]=row[0].split(' '),z=row[1]
+  tip='验算　'+({'+':z+' − '+y+' = '+x,'−':z+' + '+y+' = '+x,'×':z+' ÷ '+y+' = '+x,'÷':z+' × '+y+' = '+x}[op])
+ }else if(a.type==='words'&&!tip)tip=row[0].split('').join(' · ')
+ return tip?`<small>${esc(tip)}</small>`:''
+}
 function feedback(){
  return `<div class="feedback"><b class="${session.result?'good':'bad'}">${session.result?'回答正确':'已加入复习'}</b>
- ${esc(session.row.slice(0,2).join(' · '))}${btn('next',(session.done>=session.limit?'查看结果':'下一题')+icon('arrow-right',16),'primary')}</div>`
+ ${esc(session.row.slice(0,2).join(' · '))}${explain()}${btn('next',(session.done>=session.limit?'查看结果':'下一题')+icon('arrow-right',16),'primary')}</div>`
 }
 const exit=()=>btn('home',icon('arrow-left',17)+'学习首页','text')
 function study(){
  const a={...active(),mode:session.mode}
  const {row,answers,done,limit,result}=session
- const choices=['meaning','listen','line'].includes(a.mode)&&answers.length>1
+ const choices=['meaning','listen','line','pick'].includes(a.mode)&&answers.length>1
  const audio=['dict','listen'].includes(a.mode)
- return `<div class="practice ${a.type}">${exit()}<div class="panel">
+ return `<div class="practice ${a.type} ${a.style||'standard'}">${exit()}<div class="panel">
  ${session.end?finish():`
  <div class="title"><b>${esc(a.name)} · ${modeName(a)}</b><span>${Math.min(done+Number(result===null),limit)} / ${limit}</span></div>
  <div class="track"><span style="width:${done/limit*100}%"></span></div>
- <div class="question"><small>${esc(row[2]||deck(a).name)}</small><h1>${esc(question(a,row))}</h1>
+ <div class="itemTools">${btn('star',icon('star',17)+(isStar()?'已收藏':'收藏'),isStar()?'text chosen':'text')}${btn('note',icon('notebook-pen',16)+(getNote()?'查看笔记':'记笔记'),'text')}${result===null&&a.mode!=='flip'?btn('hint',icon('lightbulb',16)+'提示','text'):''}</div>
+ <div class="question"><small>${esc(a.type==='poem'&&row[2]||deck(a).name)}</small><h1>${esc(question(a,row))}</h1>
+ ${session.hint&&result===null?`<div class="hint">${esc(hintFor(a,row))}</div>`:''}
  ${a.mode==='spell'||a.type==='math'?'':btn('read',icon('volume-2')+(audio?'播放单词':'朗读题目'),'soft')}</div>
- ${result!==null?feedback():choices?`<div class="answers">${answers.map((v,i)=>btn('answer:'+i,'<small>'+'ABCD'[i]+'</small>'+esc(v))).join('')}</div>`:`
- <form id="answer" class="inline"><input name="word" aria-label="答案" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="${a.type==='math'?'填写计算结果':a.type==='poem'?'写出下一句':'写出英文单词'}"><button class="primary">提交</button></form>`}
- ${result===null?btn('no','暂时不会','text skip'):''}`}
+ ${result!==null?feedback():a.mode==='flip'?(session.reveal?`<div class="flipAnswer">${esc(row[1])}</div>${grades()}`:`<div class="grades">${btn('reveal','翻卡看答案','primary')}</div>`):choices?`<div class="answers">${answers.map((v,i)=>btn('answer:'+i,'<small>'+'ABCD'[i]+'</small>'+esc(v))).join('')}</div>`:`
+ <form id="answer" class="inline"><input name="word" aria-label="答案" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="${a.type==='math'?'填写计算结果':a.type==='poem'?'写出下一句':a.type==='cards'||a.mode==='meaning'||a.mode==='listen'?'写出答案':'写出英文单词'}"><button class="primary">提交</button></form>`}
+ ${result===null&&a.mode!=='flip'?btn('no','暂时不会','text skip'):''}`}
  </div></div>`
+}
+function itemKey(a,row){return JSON.stringify([a.deck,row[0]])}
+function currentItem(){return itemKey(active(),session.row)}
+function isStar(){return p.stars?.some(s=>s.key===currentItem())}
+function getNote(){return p.notes?.[currentItem()]?.text||''}
+function itemData(){return {key:currentItem(),id:active().id,deck:active().deck,row:session.row,day:today()}}
+function hintFor(a,row){
+ const solutionText=solution(a,row)
+ if(a.type==='math'){
+  const [x,op,y]=row[0].split(' ')
+  return {'+':'把 '+y+' 分开，先把前面的数凑成整十。','−':'可以试试倒过来想，几加 '+y+' 等于 '+x+'？','×':'可以把 '+y+' 个 '+x+' 加起来。','÷':'想一想，'+y+' 乘几等于 '+x+'？'}[op]
+ }
+ if(a.type==='words'&&row[2]&&a.mode==='meaning')return row[2]
+ if(a.mode==='listen')return '单词以 '+row[0][0]+' 开头，共 '+row[0].length+' 个字母。'
+ return solutionText.length<2?'答案只有一个字。':'首字是「'+solutionText[0]+'」，共 '+solutionText.length+' 个字符。'
 }
 function chooser(){
  return `<select aria-label="切换学习应用" id="choose">${select(Object.fromEntries(p.apps.map(a=>[a.id,a.name])),active().id)}</select>`
@@ -299,7 +322,7 @@ function listening(){
  ${btn('device:tablet','在平板上答题'+icon('arrow-right',17),'text')}</div>`}</div>`
 }
 function render(){
- const view=device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,library,stats}[page]
+ const view=device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,library:()=>library(p,libraryTab),stats}[page]
  root.innerHTML=header()+'<main>'+view()+'</main>'
  if($('#choose'))$('#choose').onchange=e=>begin(get(e.target.value))
  if($('#answer'))$('#answer').elements.word.focus({preventScroll:true})
@@ -319,6 +342,7 @@ function route(){
  go(Object.hasOwn(devices,hash)?hash:'tablet',Object.hasOwn(pages,hash)?hash:'home')
 }
 function changeStudent(index){
+ libraryTab='decks';editDeckID=null;inspectID=null
  stopFocus();companion=false;focusDuration=remaining=300;state.index=index;p=state.people[index];session=null;save();go('tablet')
 }
 function confirmAction(title,action,desc){
@@ -339,7 +363,7 @@ function handle(action,id){
   case 'close':dialog.close();break
   case 'study':begin(a);window.scrollTo(0,0);break
   case 'alt':
-   if(a.type==='poem'){device='audio';history.replaceState(null,'','#audio');begin(a)}
+   if(['poem','cards'].includes(a.type)){device='audio';history.replaceState(null,'','#audio');begin(a)}
    else if(a.type==='math')edit(a,a)
    else begin(a,'dict')
    window.scrollTo(0,0);break
@@ -351,6 +375,10 @@ function handle(action,id){
    if(p.apps.length===1)return toast('请至少保留一个应用')
    confirmAction('删除这个应用？','remove:'+id,'历史答题记录仍保留在学习记录中。');break
   case 'remove':p.apps=p.apps.filter(x=>x!==a);commit();break
+  case 'duplicate':{
+   const {previous,...copy}=a
+   edit({...copy,id:makeApp(a.type).id,name:a.name.slice(0,12)+' 副本'});break
+  }
   case 'pin':p.apps=[a,...p.apps.filter(x=>x!==a)];commit();toast('已置顶到学习首页');break
   case 'undo':Object.assign(a,a.previous,{previous:null});commit();toast('已恢复上一版设置');break
   case 'mistakes':{
@@ -359,9 +387,41 @@ function handle(action,id){
    rows.map(r=>`<div class="row"><b class="grow">${esc(r[0])}</b>${esc(r[1])}</div>`).join('')+btn('retry:'+id,'重练 '+rows.length+' 题','primary retry'):'<p>暂时没有需要重练的题目。</p>');break
   }
   case 'retry':dialog.close();begin(a,a.mode,mistakes(p,a));break
-  case 'import':importForm();break
+  case 'libraryTab':libraryTab=id;render();break
+  case 'editDeck':case 'import':editDeckID=id||null;showImport(modal,p.decks[id],toast);break
+  case 'sayRow':{
+   const d=deck({deck:inspectID})
+   const rows=d.rows||pool(makeApp('math'),p)
+   silence();speak(rows[id].slice(0,2));break
+  }
+  case 'deleteDeck':
+   if(p.apps.some(x=>x.deck===id||x.previous?.deck===id))return toast('有应用或上一版设置仍在使用这份资料。请先调整应用。')
+   confirmAction('删除资料？','removeDeck:'+id,'只删除资料，学习记录会保留。');break
+  case 'removeDeck':delete p.decks[id];commit();break
+  case 'recallItem':case 'dropItem':case 'removeItem':{
+   const item=libraryTab==='stars'?p.stars[id]:Object.values(p.notes).reverse()[id]
+   if(action==='dropItem')return confirmAction(libraryTab==='stars'?'取消收藏？':'删除笔记？','removeItem:'+id,'这项操作不会影响答题记录。')
+   if(action==='removeItem'){
+    if(libraryTab==='stars')p.stars.splice(+id,1)
+    else delete p.notes[item.key]
+    commit();break
+   }
+   const app=get(item.id)?.deck===item.deck?get(item.id):p.apps.find(x=>x.deck===item.deck)
+   begin(app,app.mode,[item.row]);window.scrollTo(0,0);break
+  }
   case 'inspect':inspect(id);break
   case 'use':edit(makeApp(deck({deck:id}).type,{deck:id,name:deck({deck:id}).name.slice(0,12)+'练习'}));break
+  case 'hint':{
+   const val=$('#answer input')?.value
+   session.hint=!session.hint;render();if(val)$('#answer input').value=val;break
+  }
+  case 'star':{
+   const star=isStar()
+   p.stars=star?p.stars.filter(s=>s.key!==currentItem()):[itemData(),...(p.stars||[])]
+   save();const el=$('[data-act="star"]');el.classList.toggle('chosen',!star);el.innerHTML=icon('star',17)+(star?'收藏':'已收藏');break
+  }
+  case 'note':modal('学习笔记',`<p>${esc(session.row[0])}</p><form id="note"><textarea name="text" maxlength="600" rows="6" placeholder="写下记忆方法、易错点或思路">${esc(getNote())}</textarea><div class="actions">${getNote()?btn('dropNote','删除笔记','danger'):''}<button class="primary">保存笔记</button></div></form>`);break
+  case 'dropNote':delete p.notes[currentItem()];commit();break
   case 'answer':answer(session.answers[id]);break
   case 'yes':answer(true);break
   case 'no':answer(false);break
@@ -383,11 +443,17 @@ document.addEventListener('click',e=>{
  const button=e.target.closest('[data-act]')
  if(button)handle(...button.dataset.act.split(':'))
 })
+document.addEventListener('input',e=>{if(e.target.id==='find')filterRows(e.target)})
 document.addEventListener('submit',e=>{
  e.preventDefault()
  const f=e.target, data=Object.fromEntries(new FormData(f))
  if(data.name!==undefined&&!data.name.trim()){toast('请填写名称');return}
  switch(f.id){
+  case 'note':{
+   if(!data.text.trim())return toast('先写下笔记内容')
+   p.notes??={};p.notes[currentItem()]={...itemData(),text:data.text.trim()};save();dialog.close()
+   $('[data-act="note"]').innerHTML=icon('notebook-pen',16)+'查看笔记';toast('已保存到知识库');break
+  }
   case 'new':state.people.push({...seed(),...data,logs:[]});changeStudent(state.people.length-1);break
   case 'prefs':Object.assign(p,data,{pace:+data.pace});commit();break
   case 'prompt':promptToApp(f.querySelector('input').value);break
@@ -402,16 +468,17 @@ document.addEventListener('submit',e=>{
   }
   case 'answer':if(data.word.trim())answer(data.word);break
   case 'import':{
-   const rows=data.content.trim().split(/\n+/).map(line=>line.trim().match(/^([a-zA-Z'-]{1,30})[\s,，]+(.{1,45})$/)?.slice(1))
-   if(rows.some(r=>!r)||rows.length>300||new Set(rows.map(r=>r[0].toLowerCase())).size!==rows.length){toast('每行填写一个不重复的英文单词和释义，最多 300 行。');return}
-   const id=Math.random().toString(36).slice(2)
-   p.decks[id]={type:'words',name:data.name,rows};save();render();inspect(id);break
+   const type=f.elements.format.value
+   const {rows}=extract(data.content,type)
+   if(!rows.length)return toast('请按照示例补充题目和答案。')
+   const id=editDeckID||Math.random().toString(36).slice(2)
+   p.decks[id]={type,name:data.name,rows};libraryTab='mine';save();render();inspect(id);break
   }
  }
 })
 dialog.addEventListener('click',e=>{if(e.target===dialog&&e.clientX<dialog.getBoundingClientRect().left)dialog.close()})
 window.addEventListener('hashchange',route)
-dialog.addEventListener('close',()=>document.body.append($('#toast')))
+dialog.addEventListener('close',()=>{document.body.append($('#toast'));if(!session&&!playback)silence()})
 window.addEventListener('pagehide',()=>{silence();stopFocus()})
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!dialog.open){silence();if(device!=='tablet')render()}

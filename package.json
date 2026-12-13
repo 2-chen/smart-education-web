@@ -1,0 +1,6 @@
+{
+ "name":"zhixu-student",
+ "type":"module",
+ "private":true,
+ "scripts":{"test":"node --test tests/*.test.js","dev":"python3 -m http.server --bind 127.0.0.1 --directory docs 8376"}
+}
