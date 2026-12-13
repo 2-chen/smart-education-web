@@ -1,3 +1,4 @@
+import {screenText,messages} from './guardian.js'
 import {btn,icon,esc,select,head,empty,ib} from './ui.js'
 import {decks,types,pool,makeApp} from './model.js?v=school2'
 import {extract,readFile} from './importer.js'
@@ -54,6 +55,8 @@ export function showImport(modal,d,toast){
   const {rows,skipped}=extract(input.value,sel.value)
   const out=document.querySelector('#extracted')
   if(!out)return
+  const risk=screenText(input.value)
+  if(risk){out.textContent=messages[risk][1];return}
   out.innerHTML=`<b>核对预览 · ${rows.length} 条</b> ${skipped?`<small class="bad">忽略 ${skipped} 条重复、不完整或超限的内容</small>`:''}
   ${rows.slice(0,4).map(r=>`<div class="pair"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}
   ${rows.length>4?'<small>仅展示前 4 条。整理后可以在上方逐行核对。</small>':''}
@@ -74,6 +77,8 @@ export function showImport(modal,d,toast){
   try{
    const content=await readFile(file)
    if(!f.isConnected)return
+   const risk=screenText(content)
+   if(risk){toast(messages[risk][1]);return}
    input.value=(input.value.trim()?input.value+'\n':'')+content
    if(!f.elements.name.value)f.elements.name.value=file.name.replace(/\.[^.]+$/,'').slice(0,20)
    update()

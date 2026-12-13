@@ -1,3 +1,4 @@
+import {screenText} from './guardian.js'
 import {esc,btn,icon,select} from './ui.js'
 import {readFile} from './importer.js?v=school2'
 import {unique} from './recipes.js?v=school2'
@@ -41,7 +42,7 @@ async function imagePages(f){
  }
  return output
 }
-export async function scan(f){
+export async function scan(f,band){
  const files=Array.from(f.elements.files.files),kind=f.dataset.kind
  const images=[];let text=''
  if(files.length>5||files.some(file=>file.size>12582912))throw Error('每次最多 5 个文件，单个不超过 12 MB。')
@@ -51,7 +52,9 @@ export async function scan(f){
  }
  if(images.length>5||text.length>15000||images.join('').length>11500000)throw Error('材料过多，请分批识别。')
  if(!f.isConnected||!f.closest('dialog')?.open)return
- const res=await fetch('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({images,text,kind}),signal:AbortSignal.timeout(85000)})
+ if(screenText(text))return {hold:screenText(text)}
+ const res=await fetch('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({images,text,kind,band}),signal:AbortSignal.timeout(85000)})
+ if(res.status===422)return res.json()
  if(!res.ok)throw Error('识别未完成，请检查材料或稍后重试。')
  return res.json()
 }

@@ -14,12 +14,23 @@ main{background:white;padding:32px;width:min(78vw,470px);border-radius:24px;box-
 b{color:#98377d;letter-spacing:2px}h1{margin:5px 0}p{color:#6c6274;font-size:14px}
 input,select,button,textarea{box-sizing:border-box;width:100%;font:inherit;border:1px solid #ddd0e6;border-radius:12px;padding:12px;margin:6px 0 16px}
 button{background:#863880;color:white;border:0;cursor:pointer}textarea{font-size:13px;resize:none}
-</style><main><b>SAIL　教师工具</b><h1>奖励益智时间</h1>
+</style><main><details style="margin-bottom:20px"><summary style="cursor:pointer;color:#863880;font-weight:600">授权教学工作台</summary>
+<p>请在自己正在使用的教学工作台打开“教师授权”，输入该页的 16 位核对码。授权可在 15 分钟内处理当前工作台的任务和作品。不要替别人签发。</p>
+<input id="nonce" maxlength="16" placeholder="工作台核对码" aria-label="工作台核对码"><button type="button" id="permit">签发临时授权</button>
+<textarea id="accessToken" aria-label="临时授权" readonly hidden></textarea><button type="button" id="copyAccess" hidden>复制授权</button></details><b>SAIL　教师工具</b><h1>奖励益智时间</h1>
 <p>请学生打开「益智乐园 → 领取奖励」，核对学习码。奖励限今天领取，每人每天最多增加 10 分钟。</p>
 <form><label>学生学习码<input required name="code" maxlength="8" pattern="[A-Fa-f0-9]{8}" autocomplete="off" placeholder="8 位学习码"></label>
 <label>增加时长<select name="amount"><option value="3">3 分钟</option><option selected value="5">5 分钟</option><option value="10">10 分钟</option></select></label>
 <button>签发奖励</button></form><section hidden><strong></strong><p>把奖励链接交给这名学生。在原学习空间打开，或把链接粘贴到「领取奖励」。</p><textarea readonly rows="4"></textarea><button id="copy">复制奖励链接</button></section></main>
 <script>
+const permit=document.querySelector('#permit'),out=document.querySelector('#accessToken'),copyAccess=document.querySelector('#copyAccess')
+permit.onclick=async()=>{
+ const nonce=document.querySelector('#nonce').value.trim()
+ const r=await fetch(location.pathname+'/access',{method:'POST',body:nonce})
+ if(!r.ok){out.hidden=copyAccess.hidden=true;return alert('请核对 16 位核对码。')}
+ out.value=await r.text();out.hidden=copyAccess.hidden=false
+}
+copyAccess.onclick=async()=>{out.select();await navigator.clipboard.writeText(out.value)}
 const form=document.querySelector('form'),result=document.querySelector('section'),box=document.querySelector('section textarea')
 form.oninput=()=>result.hidden=true
 form.onsubmit=async e=>{
@@ -42,12 +53,20 @@ const server=createServer(async(req,res)=>{
   res.setHeader('Content-Type','text/javascript')
   return res.end(readFileSync(new URL('../docs/'+req.url.slice(path.length+1),import.meta.url)))
  }
- if(req.headers.host!==host||![path,path+'/class'].includes(req.url)){res.writeHead(404);return res.end()}
+ if(req.headers.host!==host||![path,path+'/class',path+'/access'].includes(req.url)){res.writeHead(404);return res.end()}
  if(req.method==='GET'){res.setHeader('Content-Type','text/html;charset=utf-8');return res.end(page.replace('<main>','<main>'+readFileSync(new URL('./control.html',import.meta.url),'utf8')))}
  if(req.method!=='POST'||req.headers.origin!=='http://'+host){res.writeHead(403);return res.end()}
  req.setEncoding('utf8')
  let body=''
  for await(const chunk of req){body+=chunk;if(body.length>64000){res.writeHead(413);return res.end()}}
+ if(req.url.endsWith('/access')){
+  const nonce=body.trim().toUpperCase()
+  if(!/^[A-F0-9]{16}$/.test(nonce)){res.writeHead(400);return res.end()}
+  const payload='SAIL-review-v1.'+nonce+'.'+(Date.now()+900000)
+  const sig=sign('sha256',Buffer.from(payload),{key,dsaEncoding:'ieee-p1363'}).toString('base64url')
+  res.setHeader('Cache-Control','no-store')
+  return res.end(payload+'.'+sig)
+ }
  if(req.url.endsWith('/class')){
   try{
    const payload=JSON.stringify({...JSON.parse(body),timestamp:Date.now()})

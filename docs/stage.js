@@ -1,7 +1,8 @@
+import {screenText,projectRisk,messages} from './guardian.js'
 import {calculate,validateProject} from './program.js'
 
 // Only this fixed runtime executes. Project fields always enter through textContent.
-function run(model,calculate){
+function run(model,calculate,screenText){
  const {project,mode,initial}=model
  const $=sel=>document.querySelector(sel)
  const root=$('main'),vars={},pages={},notes=Object.create(null),ticks={}
@@ -19,11 +20,12 @@ function run(model,calculate){
  if(initial){
   for(const k of Object.keys(vars))if(Number.isFinite(initial.vars?.[k]))vars[k]=initial.vars[k]
   if(Object.hasOwn(pages,initial.page))active=initial.page
-  for(const [key,v] of Object.entries(initial.notes||{}))if(/^[a-zA-Z]\w{0,23}$/.test(key)&&typeof v==='string')notes[key]=v.slice(0,300)
+  for(const [key,v] of Object.entries(initial.notes||{}))if(/^[a-zA-Z]\w{0,23}$/.test(key)&&typeof v==='string'&&!screenText(v))notes[key]=v.slice(0,300)
  }
  const calc=exp=>calculate(exp,vars)
  const save=()=>send('memory',{vars,page:active,notes})
  const speak=line=>send('speak',value(line))
+ const checkText=text=>{const code=screenText(text);if(code)send('hold',code);return !code}
  const el=(tag,text='',to=root)=>{
   const n=document.createElement(tag)
   n.textContent=text;to.append(n)
@@ -31,6 +33,7 @@ function run(model,calculate){
  }
  function draw(){
   const page=pages[active],old=root.scrollTop
+  if(!checkText(page.items.flatMap(x=>x.args.filter(Boolean).map(value)).join('\n'))){root.replaceChildren();return}
   const prev=document.activeElement?.id
   root.replaceChildren()
   const title=el('header',page.title)
@@ -92,6 +95,7 @@ function run(model,calculate){
      const hint=el('small','',form)
      check.onclick=()=>{
       if(!input.value.trim())return input.reportValidity()
+      if(!checkText(input.value)){input.value='';return}
       let right
       try{right=b.startsWith('=')?String(calc(b.slice(1))):value(b)}catch{hint.textContent='请先调整数字。';return}
       const v=input.value.trim().toLowerCase()
@@ -113,7 +117,7 @@ function run(model,calculate){
      const n=el(op==='note'?'textarea':'input','',label)
      if(op==='check'){n.type='checkbox';n.checked=notes[a]==='yes'}
      else{n.value=notes[a]||'';n.maxLength=300}
-     n.oninput=()=>{notes[a]=op==='check'?(n.checked?'yes':'no'):n.value;save()}
+     n.oninput=()=>{if(op==='note'&&!checkText(n.value)){n.value='';delete notes[a];save();return}notes[a]=op==='check'?(n.checked?'yes':'no'):n.value;save()}
     }
     if(op==='clock'){
      const timer=el('button')
@@ -177,12 +181,14 @@ const styles=`
  @media(max-width:280px){body{font-size:13px}section{padding:8px}section div{font-size:30px}h1{font-size:17px}section p{font-size:12px}button,label,article{padding:8px}}
 `
 export function mountStage(holder,project,mode,initial,handler){
+ const risk=projectRisk(project)
+ if(risk)throw Error(messages[risk][1])
  const frame=document.createElement('iframe')
  frame.setAttribute('sandbox','allow-scripts')
  frame.setAttribute('title','作品实时预览')
  frame.setAttribute('allow',"camera 'none'; microphone 'none'; geolocation 'none'; autoplay 'none'")
  const payload=JSON.stringify({project:validateProject(project),mode,initial}).replaceAll('<','\\u003c')
- frame.srcdoc=`<!doctype html><html lang="zh"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"><style>${styles}</style><body class="${project.theme}"><main></main><footer><button>重新开始</button></footer><script>${calculate.toString()};(${run.toString()})(${payload},calculate)<\/script></body></html>`
+ frame.srcdoc=`<!doctype html><html lang="zh"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"><style>${styles}</style><body class="${project.theme}"><main></main><footer><button>重新开始</button></footer><script>${calculate.toString()};(${run.toString()})(${payload},calculate,${screenText.toString()})<\/script></body></html>`
  const listen=e=>{if(frame.isConnected&&e.source===frame.contentWindow&&e.origin==='null')handler(e.data)}
  window.addEventListener('message',listen)
  holder.replaceChildren(frame)

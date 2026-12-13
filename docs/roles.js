@@ -8,7 +8,7 @@ const plans={
  parent:['一起读五分钟英语','请孩子讲一道今天的题','放下屏幕，听一段小帆跟读']
 }
 export function roleLinks(active){
- return '<div class="roleNav">'+Object.entries({home:'学生首页',teacher:'教师预览',parent:'家长预览'}).map(([key,label])=>btn('page:'+key,label,active===key?'soft':'text')).join('')+'</div>'
+ return '<div class="roleNav">'+Object.entries({home:'学生首页',teacher:'教师工作台',parent:'家长预览'}).map(([key,label])=>btn('page:'+key,label,active===key?'soft':'text')).join('')+'</div>'
 }
 const metric=(value,label)=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>'
 export function roleView(p,role,local){
