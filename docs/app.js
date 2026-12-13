@@ -1,6 +1,6 @@
 import {settings,darkView,audioActions,disposeRecording,recordModal} from './listen.js'
 let dark=false
-import {lab,bindLab,preset,resetLab,compareGraph,fromPrompt,experiment} from './lab.js'
+import {lab,bindLab,preset,resetLab,compareGraph,fromPrompt,experiment} from './lab.js?v=slai'
 import {stepsOf} from './compose.js'
 import {plan,stats,reviewBody,taskForm,csv,due,advice,when} from './planner.js'
 import {download} from './ui.js'
@@ -36,7 +36,7 @@ const date=()=>new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:
 const greeting=()=>{const h=new Date().getHours();return h<6?'你好':h<12?'上午好':h<14?'中午好':h<18?'下午好':'晚上好'}
 function brand(){
  const wordmark='<span class="wordmark"><strong>S<span>AI</span><span>L</span></strong><small>by SLAI</small></span>'
- return btn('home','<img src="art/mark.svg?v=sail" width="36" alt="">'+wordmark,
+ return btn('home','<img src="art/slai.png" width="42" alt="SLAI">'+wordmark,
   root.childElementCount?'brand':'brand launch','aria-label="SAIL by SLAI · 学习首页"')
 }
 function header(){
@@ -51,7 +51,7 @@ function card(a){
  const t=types[a.type], n=count(p,a), done=n>=a.goal
  return `<article class="card ${a.type}">
  <button class="face" data-act="study:${a.id}">
- <img alt="" class="art" src="art/${a.type}.svg">
+ <img alt="" class="art" src="art/${a.type}.svg?v=slai">
  <span class="subject"><span>${icon(t.icon,21)}</span>${t.subject} · ${esc(deck(a).name)}</span>
  <strong>${esc(a.name)}</strong>
  <span class="progressText">${done?'今日已完成':modeName(a)}<i></i>${n} / ${a.goal} ${t.unit}</span>
@@ -355,7 +355,7 @@ function listening(){
  const quietMode=bear&&companion,playing=quietMode?focusEnd:playback
  if(dark&&!end)return darkView(playing,quietMode,focusClock())
  const toggle=playing?'pause':'play',label=playing?'暂停':'播放'
- const player=bear?`<div class="toy ${playback?'talking':''}"><img src="art/bear.svg" alt="系着绿色围巾的玩偶音响小满">${ib(quietMode?'focus':'play',toggle,'按小满的肚子'+label,'belly')}</div>`:
+ const player=bear?`<div class="toy ${playback?'talking':''}"><img src="art/bear.svg?v=slai" alt="系着紫红色围巾的玩偶音响小满">${ib(quietMode?'focus':'play',toggle,'按小满的肚子'+label,'belly')}</div>`:
  `<div class="sound ${playback?'playing':''}">${icon('headphones',92)}<div class="wave">${Array.from({length:39},(_,i)=>`<i style="height:${9+Math.abs(Math.sin(i*1.63)*Math.cos(i*.33))*45}px;animation-delay:-${i*.08}s"></i>`).join('')}</div></div>`
  return `<div class="remote">${exit()}<div class="instrument">${player}</div>
  <div class="deviceInfo"><div class="date">${icon(bear?'paw-print':'headphones')}${bear?'玩偶音响':'耳机'}预览</div>

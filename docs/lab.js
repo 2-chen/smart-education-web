@@ -9,7 +9,7 @@ const specs={
 const initial=k=>Object.fromEntries(Object.entries(specs[k].params).map(([x,v])=>[x,v[4]]))
 const round=x=>Number(x.toFixed(3))
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b))
-const green='#087c68',blue='#497ac3',ink='#3c5b54',orange='#df8b36'
+const purple='#79378e',rose='#c34073',ink='#51425b',orange='#df8b36'
 const text=(x,y,t,color=ink,size=16,anchor='middle')=>`<text x="${x}" y="${y}" font-size="${size}" font-weight="500" fill="${color}" text-anchor="${anchor}">${esc(t)}</text>`
 const line=(x,y,u,v,color,width=1,dash='')=>`<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="${color}" stroke-width="${width}" stroke-dasharray="${dash}"/>`
 const dot=(x,y,c,r=6)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="#fff" stroke-width="2"/>`
@@ -30,7 +30,7 @@ function graph({a,b,c,x,range},compare){
  const vertex=a?-b/(2*a):0,fn=i=>a*i*i+b*i+c
  const stride=range>12?4:range>7?2:1
  for(let i=-range;i<=range;i++){
-  const col=i===0?'#84a39c':'#e3eeeb'
+  const col=i===0?'#9d8da8':'#efe9f3'
   svg+=line(px(i),0,px(i),440,col,i?1:1.6)+line(0,py(i),640,py(i),col,i?1:1.6)
   if(i%stride===0){
    if(i)svg+=text(px(i),240,i,ink,13)
@@ -46,11 +46,11 @@ function graph({a,b,c,x,range},compare){
   }
   return `<polyline points="${xy.join(' ')}" stroke="${color}" stroke-width="3.6" fill="none" stroke-linejoin="round"/>`
  }
- if(compare)svg+=plot(compare,blue)
+ if(compare)svg+=plot(compare,rose)
  if(a)svg+=line(px(vertex),0,px(vertex),440,'#e2a05c',1.5,'5 5')
- svg+=plot({a,b,c},green)
+ svg+=plot({a,b,c},purple)
  if(a)svg+=dot(px(vertex),py(fn(vertex)),orange)
- svg+=line(px(x),220,px(x),py(fn(x)),green,1.4,'4 4')+dot(px(x),py(fn(x)),green,7)
+ svg+=line(px(x),220,px(x),py(fn(x)),purple,1.4,'4 4')+dot(px(x),py(fn(x)),purple,7)
  const delta=b*b-4*a*c
  const roots=!a?b?round(-c/b):c?'无':'任意实数':delta< -1e-8?'无实根':Math.abs(delta)<1e-8?round(vertex):[round((-b-Math.sqrt(delta))/(2*a)),round((-b+Math.sqrt(delta))/(2*a))].sort((i,j)=>i-j).join('，')
  const values=[['观察点','('+point(x,fn(x))+')'],['零点 x',roots],...(a?[['顶点','('+point(vertex,fn(vertex))+')'],['对称轴','x = '+round(vertex)]]:[['斜率',b],['截距',c]])]
@@ -58,10 +58,10 @@ function graph({a,b,c,x,range},compare){
 }
 function fraction({a,b,c,d}){
  let svg=''
- for(const [n,m,x,color] of [[a,b,170,green],[c,d,470,blue]]){
+ for(const [n,m,x,color] of [[a,b,170,purple],[c,d,470,rose]]){
   const pt=i=>(x+110*Math.sin(i*Math.PI*2/m))+','+(190-110*Math.cos(i*Math.PI*2/m))
   for(let i=0;i<m;i++){
-   const fill=i<n?color:'#e9efef'
+   const fill=i<n?color:'#f4edf5'
    svg+=m===1?`<circle cx="${x}" cy="190" r="110" fill="${fill}"/>`:`<path d="M${x} 190L${pt(i)}A110 110 0 0 1 ${pt(i+1)}Z" stroke="#fff" stroke-width="2.5" fill="${fill}"/>`
   }
   svg+=text(x,345,n+' / '+m,color,27)+text(x,382,round(n/m*100)+'%',ink,20)
@@ -72,13 +72,13 @@ function fraction({a,b,c,d}){
 }
 function triangle({a,b}){
  const scale=330/Math.max(a,b),x=(640-a*scale)/2,y=(440+b*scale)/2,u=x+a*scale,v=y-b*scale,z=Math.hypot(a,b)
- const svg=`<path d="M${x} ${y} H${u} L${x} ${v}Z" fill="#d9f1ea" stroke="${green}" stroke-width="3"/><path d="M${x} ${y-16}h16v16" stroke="${green}" stroke-width="2" fill="none"/>`+
- line(x,v,u,y,blue,4)+text(320,y+32,'a = '+a,ink,18)+text(x-12,224,'b = '+b,ink,18,'end')+text(333,193,'c ≈ '+round(z),blue,18,'start')
+ const svg=`<path d="M${x} ${y} H${u} L${x} ${v}Z" fill="#ebd9f3" stroke="${purple}" stroke-width="3"/><path d="M${x} ${y-16}h16v16" stroke="${purple}" stroke-width="2" fill="none"/>`+
+ line(x,v,u,y,rose,4)+text(320,y+32,'a = '+a,ink,18)+text(x-12,224,'b = '+b,ink,18,'end')+text(333,193,'c ≈ '+round(z),rose,18,'start')
  return {svg,title:'a² + b² = c²',values:[['两边平方和',a*a+' + '+b*b+' = '+(a*a+b*b)],['斜边长',round(z)],['面积',a*b/2],['周长',round(a+b+z)]],hint:'改变任意一条直角边，观察斜边的变化。试试边长 5 和 12，斜边是多少？'}
 }
 function motion({s,u,v,t}){
  const meet=s/(u+v),time=Math.min(meet,t),x=60+520*u*time/s,y=580-520*v*time/s
- const svg=line(60,208,580,208,'#d8e4e0',10)+line(60,208,x,208,green,10)+line(580,208,y,208,blue,10)+dot(x,208,green,12)+dot(y,208,blue,12)+text(60,245,'起点 A')+text(580,245,'起点 B')+text(clamp(x,85,555),157,'甲 '+u+' m/s',green,22)+text(clamp(y,85,555),294,'乙 '+v+' m/s',blue,22)+text(320,362,meet<=t?'已相遇，停在相遇点':'还相距 '+round(s-(u+v)*t)+' 米',ink,23)
+ const svg=line(60,208,580,208,'#e6dfec',10)+line(60,208,x,208,purple,10)+line(580,208,y,208,rose,10)+dot(x,208,purple,12)+dot(y,208,rose,12)+text(60,245,'起点 A')+text(580,245,'起点 B')+text(clamp(x,85,555),157,'甲 '+u+' m/s',purple,22)+text(clamp(y,85,555),294,'乙 '+v+' m/s',rose,22)+text(320,362,meet<=t?'已相遇，停在相遇点':'还相距 '+round(s-(u+v)*t)+' 米',ink,23)
  return {svg,title:'相遇时间 = 距离 ÷ 速度和',values:[['相遇用时',round(meet)+' 秒'],['速度和',round(u+v)+' 米/秒'],['甲已走',round(time*u)+' 米'],['乙已走',round(time*v)+' 米']],hint:'甲和乙同时从两端出发。把经过时间调到相遇时刻，检查两人走过的路程之和。'}
 }
 export function calculate(kind,param,compare){return {graph,fraction,triangle,motion}[kind](param,compare)}
@@ -108,7 +108,7 @@ export function lab(p){
  `<div class="filterBar labTabs"><div class="tabs">${Object.entries(specs).map(([k,v])=>btn('lab:'+k,icon(v.icon,17)+v.label,kind===k?'soft':'')).join('')}</div></div>
  <div class="split lab">
  <section class="panel"><div class="title"><h2 id="eq"></h2>${kind==='graph'?btn('compare',icon('copy',16)+(compared?'取消对比':'固定曲线对比'),'text'):''}</div>
- ${compared?`<small class="compare">蓝色曲线　${equation(compared)}</small>`:''}
+ ${compared?`<small class="compare">玫红曲线　${equation(compared)}</small>`:''}
  <svg id="plot" role="img" aria-label="${spec.title}" viewBox="0 0 640 440"></svg>
  <div class="values" id="values"></div></section>
  <section class="panel"><div class="title"><h2>${icon('sliders-horizontal')}调整参数</h2>${btn('lab:'+kind,icon('rotate-ccw',16)+'重置','text')}</div>
