@@ -6,3 +6,10 @@ const select=(values,val)=>Object.entries(values).map(([k,v])=>`<option value="$
 const head=(title,actions='')=>`<div class="title section"><h1>${title}</h1>${actions}</div>`
 const empty=s=>`<div class="panel empty">${s}</div>`
 export {btn,ib,icon,esc,select,head,empty}
+export function download(content,name,type){
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([content],{type}))
+ link.download=name
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}

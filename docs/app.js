@@ -1,3 +1,6 @@
+import {plan,stats,reviewBody,taskForm,csv,due,advice,when} from './planner.js'
+import {download} from './ui.js'
+let dayOffset=0,recordFilter='all'
 import {library,filterRows,showImport,inspectBody} from './library.js'
 import {extract} from './importer.js'
 let libraryTab='decks',editDeckID=null,inspectID=null
@@ -16,7 +19,7 @@ save()
 const get=id=>p.apps.find(a=>a.id===id)
 const deck=a=>decks[a.deck]||p.decks[a.deck]
 const devices={tablet:['tablet','平板'],watch:['watch','手表'],audio:['headphones','耳机'],bear:['paw-print','玩偶音响']}
-const pages={home:'学习首页',apps:'我的应用',library:'知识库',stats:'学习记录'}
+const pages={home:'学习首页',apps:'我的应用',library:'知识库',plan:'学习计划',stats:'学习记录'}
 const modeName=a=>types[a.type].modes[a.mode]
 const deckList=t=>Object.fromEntries(Object.entries({...decks,...p.decks}).filter(([,d])=>d.type===t).map(([k,d])=>[k,d.name]))
 function modal(title,body){
@@ -60,23 +63,21 @@ function creator(){
  <div class="examples"><span>试试这些</span>${prompts.map((s,i)=>btn('prompt:'+i,icon(['spell-check','scroll-text','calculator'][i],15)+s)).join('')}</div>
  </section>`
 }
+function shortcuts(){
+ const [tip,action,label]=advice(p)
+ return `<div class="quickRow"><div class="panel nextStudy"><div class="tile words">${icon('lightbulb',23)}</div><div class="grow"><b>复习建议</b><small>${tip}</small></div>${btn(action,label+icon('arrow-right',16),'text')}</div>
+ <div class="panel shortcutLinks">${btn('page:plan',icon('calendar-check',22)+'学习计划')}${btn('quick',icon('timer',22)+'练五题')}${btn('import',icon('file-up',22)+'导入资料')}${btn('startFocus',icon('paw-print',22)+'安静陪学')}</div></div>`
+}
 function home(){
  let goal=0,n=0
  p.apps.forEach(a=>{goal+=a.goal;n+=Math.min(a.goal,count(p,a))})
  return `<div class="intro"><div><div class="date">${date()}</div><h1>${greeting()}，${esc(p.name)}</h1></div>
- ${btn('page:stats',`<span class="ring" style="--val:${100*n/(goal||1)}%">${icon('check',18)}</span><span>今日进度<b>${n} <small>/ ${goal} 题</small></b></span>`,'today')}</div>
+ ${btn('page:plan',`<span class="ring" style="--val:${100*n/(goal||1)}%">${icon('check',18)}</span><span>今日进度<b>${n} <small>/ ${goal} 题</small></b></span>`,'today')}</div>
  <div class="cards">${p.apps.slice(0,2).map(card).join('')}</div>
  ${p.apps.length>2?btn('page:apps','查看全部 '+p.apps.length+' 个应用'+icon('chevron-right',16),'text all'):''}
- ${creator()}`
+ ${creator()}${shortcuts()}`
 }
 function apps(){return head('我的应用',btn('manual',icon('plus')+'创建应用','primary'))+`<div class="cards">${p.apps.map(card).join('')}</div>`+creator()}
-function stats(){
- const all=p.logs.slice().reverse(), list=all.filter(l=>l.day===today())
- const correct=list.filter(l=>l.ok).length
- return head('学习记录',btn('profile',esc(p.name)+icon('chevron-down',15),'soft'))+
- `<div class="panel stats">${[['今日答题',list.length],['答对',correct],['正确率',list.length?Math.round(correct*100/list.length)+'%':'—']].map(([k,v])=>`<div>${k}<strong>${v}</strong></div>`).join('')}</div>
- <div class="panel"><h2>最近练习</h2>${all.slice(0,100).map(l=>`<div class="row"><span class="${l.ok?'good':'bad'}">${icon(l.ok?'circle-check':'rotate-ccw')}</span><div class="grow"><b>${esc(l.row[0])}　${esc(l.row[1])}</b><small>${esc(l.name)} · ${l.mode==='self'?'自评':Object.values(types).map(t=>t.modes[l.mode]).find(Boolean)}${l.sample?' · 示例':''}</small></div><small>${l.day}</small></div>`).join('')||'<p>完成第一题后，在这里回顾学习记录。</p>'}</div>`
-}
 function profile(){
  modal('个人空间',`<p>每个学生的应用和学习记录分开保存在当前浏览器。</p>${state.people.map((person,i)=>btn('switch:'+i,`<span class="avatar">${esc(person.name.slice(-1))}</span>${esc(person.name)} · ${esc(person.grade)}${i===state.index?icon('check'):''}`,'person')).join('')}
  ${btn('add',icon('plus')+'新建学习空间','text')}
@@ -130,9 +131,9 @@ const question=(a,r)=>({spell:r[1],listen:'听音选出词义',dict:'听音写�
 const solution=(a,r)=>['spell','dict'].includes(a.mode)?r[0]:r[1]
 const normalized=s=>s.normalize('NFKC').toLowerCase().replace(/[，。？！、.,!?\s]/g,'')
 const active=()=>session?get(session.id):p.apps[0]
-function begin(a,mode=a.mode,queue=null){
+function begin(a,mode=a.mode,queue=null,limit=null){
  silence()
- session={id:a.id,mode,queue,done:0,right:0,limit:queue?.length||Math.max(1,a.goal-(count(p,a)%a.goal))}
+ session={id:a.id,mode,queue,done:0,right:0,limit:limit||queue?.length||Math.max(1,a.goal-(count(p,a)%a.goal))}
  next()
 }
 function next(){
@@ -166,7 +167,8 @@ function explain(){
   const [x,op,y]=row[0].split(' '),z=row[1]
   tip='验算　'+({'+':z+' − '+y+' = '+x,'−':z+' + '+y+' = '+x,'×':z+' ÷ '+y+' = '+x,'÷':z+' × '+y+' = '+x}[op])
  }else if(a.type==='words'&&!tip)tip=row[0].split('').join(' · ')
- return tip?`<small>${esc(tip)}</small>`:''
+ const item=reviewSchedule(p,{...a,mode:session.mode}).find(i=>i.row[0]===row[0])
+ return (tip?`<small>${esc(tip)}</small>`:'')+(item&&session.result?`<small>安排在${when(item.due)}复习</small>`:'')
 }
 function feedback(){
  return `<div class="feedback"><b class="${session.result?'good':'bad'}">${session.result?'回答正确':'已加入复习'}</b>
@@ -294,7 +296,7 @@ function focus(){
  focusEnd=Date.now()+remaining*1000
  focusInterval=setInterval(()=>{
   if(Date.now()>=focusEnd){
-   stopFocus();render();silence();speak(['时间到啦。放松一下，起来走一走吧。'])
+   p.focus??=[];p.focus.push({day:today(),minutes:focusDuration/60});save();stopFocus();render();silence();speak(['时间到啦。放松一下，起来走一走吧。'])
   }else if($('#clock'))$('#clock').textContent=focusClock()
  },250)
  render()
@@ -322,8 +324,9 @@ function listening(){
  ${btn('device:tablet','在平板上答题'+icon('arrow-right',17),'text')}</div>`}</div>`
 }
 function render(){
- const view=device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,library:()=>library(p,libraryTab),stats}[page]
+ const view=device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,library:()=>library(p,libraryTab),stats:()=>stats(p,recordFilter),plan:()=>plan(p,dayOffset)}[page]
  root.innerHTML=header()+'<main>'+view()+'</main>'
+ if($('#filter'))$('#filter').onchange=e=>{recordFilter=e.target.value;render()}
  if($('#choose'))$('#choose').onchange=e=>begin(get(e.target.value))
  if($('#answer'))$('#answer').elements.word.focus({preventScroll:true})
 }
@@ -342,7 +345,7 @@ function route(){
  go(Object.hasOwn(devices,hash)?hash:'tablet',Object.hasOwn(pages,hash)?hash:'home')
 }
 function changeStudent(index){
- libraryTab='decks';editDeckID=null;inspectID=null
+ libraryTab='decks';dayOffset=0;recordFilter='all';editDeckID=null;inspectID=null
  stopFocus();companion=false;focusDuration=remaining=300;state.index=index;p=state.people[index];session=null;save();go('tablet')
 }
 function confirmAction(title,action,desc){
@@ -359,9 +362,23 @@ function handle(action,id){
   case 'switch':changeStudent(+id);break
   case 'add':modal('新建学习空间',`<form id="new"><label>昵称<input name="name" required maxlength="6" placeholder="用昵称就好"></label><label>年级<input name="grade" required maxlength="8" value="七年级"></label><div class="actions"><button class="primary">创建</button></div></form>`);break
   case 'clear':confirmAction('清空当前学生的练习记录？','empty','清空后，进度和错题会一起重置。应用及词表会保留。');break
-  case 'empty':p.logs=[];save();go('tablet');break
+  case 'empty':p.logs=[];p.focus=[];save();go('tablet');break
   case 'close':dialog.close();break
-  case 'study':begin(a);window.scrollTo(0,0);break
+  case 'date':dayOffset=+id;render();break
+  case 'task':case 'editTask':modal(id?'编辑任务':'添加任务',taskForm(p,dayOffset,p.tasks?.find(t=>t.id===id)));break
+  case 'toggleTask':{const t=p.tasks.find(t=>t.id===id);t.done=!t.done;commit();break}
+  case 'dropTask':confirmAction('删除任务？','removeTask:'+id,'关联的应用和记录会保留。');break
+  case 'removeTask':p.tasks=p.tasks.filter(t=>t.id!==id);commit();break
+  case 'review':modal(esc(a.name)+' · 复习安排',reviewBody(p,a));break
+  case 'due':case 'revisit':{
+   const rows=(action==='due'?due(p,a):reviewSchedule(p,a)).map(i=>i.row)
+   dialog.close();begin(a,a.mode,rows);window.scrollTo(0,0);break
+  }
+  case 'notesTab':libraryTab='notes';go('tablet','library');break
+  case 'quick':modal('只练 5 题',p.apps.map(x=>btn('five:'+x.id,icon(types[x.type].icon)+esc(x.name)+icon('chevron-right'),'person')).join(''));break
+  case 'five':dialog.close();begin(a,a.mode,null,5);window.scrollTo(0,0);break
+  case 'exportCSV':download(csv(p),'知序学习记录-'+today()+'.csv','text/csv;charset=utf-8');break
+  case 'study':dialog.close();begin(a);window.scrollTo(0,0);break
   case 'alt':
    if(['poem','cards'].includes(a.type)){device='audio';history.replaceState(null,'','#audio');begin(a)}
    else if(a.type==='math')edit(a,a)
@@ -386,7 +403,7 @@ function handle(action,id){
    modal(a.type==='words'?'错词本':'错题本',rows.length?
    rows.map(r=>`<div class="row"><b class="grow">${esc(r[0])}</b>${esc(r[1])}</div>`).join('')+btn('retry:'+id,'重练 '+rows.length+' 题','primary retry'):'<p>暂时没有需要重练的题目。</p>');break
   }
-  case 'retry':dialog.close();begin(a,a.mode,mistakes(p,a));break
+  case 'retry':dialog.close();begin(a,a.mode,mistakes(p,a));window.scrollTo(0,0);break
   case 'libraryTab':libraryTab=id;render();break
   case 'editDeck':case 'import':editDeckID=id||null;showImport(modal,p.decks[id],toast);break
   case 'sayRow':{
@@ -430,6 +447,7 @@ function handle(action,id){
   case 'read':readQuestion();break
   case 'reveal':session.reveal=true;render();break
   case 'play':if(session.end)begin(active());play(true);break
+  case 'startFocus':companion=true;go('bear','continue');break
   case 'quiet':case 'follow':stopFocus();silence();companion=action==='quiet';render();break
   case 'focus':focus();break
   case 'minutes':case 'resetFocus':stopFocus();silence();if(id)focusDuration=+id*60;remaining=focusDuration;render();break
@@ -453,6 +471,14 @@ document.addEventListener('submit',e=>{
    if(!data.text.trim())return toast('先写下笔记内容')
    p.notes??={};p.notes[currentItem()]={...itemData(),text:data.text.trim()};save();dialog.close()
    $('[data-act="note"]').innerHTML=icon('notebook-pen',16)+'查看笔记';toast('已保存到知识库');break
+  }
+  case 'task':{
+   p.tasks??=[]
+   const current=p.tasks.find(t=>t.id===f.dataset.id)
+   if(current)Object.assign(current,data)
+   else p.tasks.push({...data,done:false,id:Math.random().toString(36).slice(2)})
+   dayOffset=Math.max(0,Math.min(6,Math.round((Date.parse(data.day)-Date.parse(today()))/86400000)))
+   commit();toast('已保存到 '+data.day);break
   }
   case 'new':state.people.push({...seed(),...data,logs:[]});changeStudent(state.people.length-1);break
   case 'prefs':Object.assign(p,data,{pace:+data.pace});commit();break
