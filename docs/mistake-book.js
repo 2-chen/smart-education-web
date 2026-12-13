@@ -1,4 +1,4 @@
-import {decks,types,makeApp,today,decimalMethod,blankSentence} from './model.js?v=school1'
+import {decks,types,makeApp,today,decimalMethod,blankSentence} from './model.js?v=school2'
 import {btn,icon,esc,select,empty,download} from './ui.js'
 
 const groupID=s=>Array.from(s).map(c=>c.codePointAt(0).toString(16)).join('-')

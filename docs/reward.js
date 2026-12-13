@@ -1,5 +1,5 @@
-import key from './teacher-key.js?v=school1'
-import {today} from './model.js?v=school1'
+import key from './teacher-key.js?v=school2'
+import {today} from './model.js?v=school2'
 
 export const initialSeconds=600,maxBonus=600
 export function daily(p){

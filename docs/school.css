@@ -48,3 +48,15 @@ dialog:has(#editTime),dialog:has(#outside),dialog:has(#books){width:min(calc(100
  .paperQuestion{padding:8px}
  #books .catalogPick{grid-template-columns:1fr}
 }
+
+.face.unitTitle{container-type:inline-size}
+.face.unitTitle strong{
+ flex:none;max-width:60%;margin:10px 0 5px;white-space:normal;text-wrap:balance;
+ font-size:clamp(16px,5cqi,27px);line-height:1.17;letter-spacing:-.015em;
+}
+@container (max-width:360px){
+ .face.unitTitle .art{width:44%}
+ .face.unitTitle strong{max-width:66%}
+}
+.face.unitSubtitle .subjectLabel{white-space:normal;text-align:left;line-height:1.25;font-size:13px}
+.face.unitSubtitle .subject{flex:none}

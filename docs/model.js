@@ -1,5 +1,5 @@
-import {themeDecks} from './catalog.js?v=school1'
-import {classify,pipeline} from './compose.js?v=school1'
+import {earthTitle,themeDecks} from './catalog.js?v=school2'
+import {classify,pipeline} from './compose.js?v=school2'
 export const types = {
   words: { subject:'英语', icon:'languages', name:'每日单词', modes:{meaning:'看词选义', spell:'中文拼写', listen:'听音辨义', dict:'单词听写',cloze:'例句填词'}, unit:'词' },
   poem: { subject:'语文', icon:'scroll-text', name:'古诗接龙', modes:{line:'接下一句', recall:'填空背诵'}, unit:'句' },
@@ -75,7 +75,7 @@ flower 花`.split('\n').map(s=>s.split(' '))},
  daily:{name:'日常表达',type:'words',rows:[
  ['morning','早晨','Good morning, Lily.'],['welcome','欢迎','Welcome to our school.'],['breakfast','早餐','We eat breakfast together.'],['friend','朋友','He is my best friend.'],['family','家庭','My family lives here.'],['happy','快乐的','I am happy to see you.'],['busy','忙碌的','It is a busy day.'],['help','帮助','Can you help me?'],['learn','学习','We learn from each other.'],['remember','记住','Remember to take your key.'],['listen','听','Listen to the rain.'],['speak','说话','Please speak slowly.'],['enjoy','享受','I enjoy reading.'],['visit','拜访','We visit our cousins.'],['share','分享','Let us share this apple.'],['together','一起','We walk home together.'],['tomorrow','明天','See you tomorrow.'],['travel','旅行','I travel by train.'],['before','在……之前','Read before you sleep.'],['after','在……之后','We play after school.']
  ]},
- earth:{name:'五上 Unit 6 · 保护地球',type:'words',rows:[
+ earth:{name:'五上 Unit 6 · '+earthTitle,title:earthTitle,type:'words',rows:[
   ['smoke','烟','There is smoke above the city.'],
   ['dirty','脏的','My shoes are dirty after the walk.'],
   ['rubbish','垃圾','Please put the rubbish in the bin.'],

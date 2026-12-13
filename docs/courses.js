@@ -1,9 +1,9 @@
-import {editions,unitName} from './catalog.js?v=school1'
-import {mathModes,decks,types,makeApp} from './model.js?v=school1'
+import {editions,unitName} from './catalog.js?v=school2'
+import {mathModes,decks,types,makeApp} from './model.js?v=school2'
 import {btn,icon,select,esc} from './ui.js'
 
 const english=deck=>makeApp('words',{
- deck,goal:6,name:deck==='earth'?'保护地球':decks[deck]?.name.split(' · ')[0]||'本课单词',
+ deck,goal:6,name:decks[deck]?.title||decks[deck]?.name.split(' · ')[0]||'本课单词',
  steps:decks[deck]?.rows?.some(r=>r[2])?['meaning','cloze']:['meaning','spell'],
  context:'sentence',focus:'weak'
 })
@@ -11,7 +11,14 @@ const arithmetic=(deck,mode)=>makeApp('math',{
  deck,mode,goal:8,name:decks[deck]?.topic?decks[deck].name.split(' · ')[0]:(deck==='decimal'?'小数':'整数')+types.math.modes[mode],focus:'weak'
 })
 export function startCourses(p){
- if(p.courses)return
+ if(p.courses){
+  const c=p.courses.words
+  if(c?.deck==='earth'&&c.unit==='Unit 6 · 保护地球')c.unit=unitName(editions.sh,5)
+  for(const app of p.apps){
+   if(app.deck==='earth'&&['保护地球','地球英语 · Unit 6'].includes(app.name))app.name=decks.earth.title
+  }
+  return
+ }
  const en=english('earth'),math=arithmetic('decimal','divide')
  p.courses={words:{deck:en.deck,book:'',unit:''},math:{deck:math.deck,mode:math.mode,book:'',unit:''}}
  p.apps.unshift(en,math)
@@ -28,6 +35,7 @@ export function source(p,a){
  const d=(decks[a.deck]||p.decks[a.deck]).name
  if(!matchesCourse(p,a))return d
  const {book,unit}=p.courses[a.type]
+ if(unit&&d.endsWith(unit))return [book,unit].filter(Boolean).join(' · ')
  return [book,unit,d].filter(Boolean).join(' · ')
 }
 export function courseApp(p,type){
@@ -103,7 +111,7 @@ export function textbookForm(p,online=false){
  const words=t==='words',options=Object.fromEntries(Object.entries({...decks,...p.decks}).filter(([,d])=>d.type===t).map(([k,d])=>[k,d.name]))
  return `<fieldset><legend>${icon(types[t].icon,17)} ${types[t].subject}</legend>${shelf(t,c)}
  <div class="fields"><label>教材版本与册次<input name="${t}Book" maxlength="30" value="${esc(c.book)}" placeholder="按封面填写"></label>
- <label>当前单元<input name="${t}Unit" maxlength="24" value="${esc(c.unit)}" placeholder="${words?'例如 Unit 6':'例如 小数除法'}"></label></div>
+ <label>当前单元<input name="${t}Unit" maxlength="96" value="${esc(c.unit)}" placeholder="${words?'例如 Unit 6':'例如 小数除法'}"></label></div>
  <div class="${words?'':'fields'}"><label>${words?'本课词表':'出题范围'}<select name="${t}Deck">${select(options,c.deck)}</select></label>
  ${words?'':'<label>运算类型<select name="mathMode">'+select(mathModes(c.deck),c.mode)+'</select></label>'}</div>
  </fieldset>`

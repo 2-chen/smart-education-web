@@ -1,6 +1,7 @@
 // Theme indexes and original exercises. References and edition notes in README.
+export const earthTitle='Why should we take care of the Earth?'
 export const editions={
- sh:{type:'words',name:'沪教版（深圳）· 英语五上',units:['周末计划','健康生活','认识各国','假期旅行','生物与环境','保护地球','节日庆祝','音乐与生活'],keys:['weekend','health','countries','holiday','living','earth','festival','sound']},
+ sh:{type:'words',name:'沪教版（深圳）· 英语五上',units:['周末计划','健康生活','认识各国','假期旅行','生物与环境',earthTitle,'节日庆祝','音乐与生活'],keys:['weekend','health','countries','holiday','living','earth','festival','sound']},
  pep:{type:'words',name:'人教 PEP · 英语五上',units:['不同的朋友','我的感受','学习与玩耍','健康习惯','食物','自然与我们'],keys:['friends','feelings','routines','health','food','wild']},
  rj:{type:'math',name:'人教版 · 数学五上',units:['观察简单组合体','小数乘法','小数除法','图形的运动','字母与数量关系','多边形的面积','可能性','复习与关联'],keys:['blocks','decimal:times','decimal:divide','move','symbol','area','chance','review5']},
  bs:{type:'math',name:'北师大版 · 数学五上',units:['小数的再认识和加减法','三角形的再认识','小数乘法','用字母表示','多边形的面积','图形的位置与运动','倍数与因数','可能性'],keys:['decimal:plus','triangle','decimal:times','symbol','area','move','factor','chance']}

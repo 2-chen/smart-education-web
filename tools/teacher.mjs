@@ -2,7 +2,7 @@ import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
 import {randomBytes,sign} from 'node:crypto'
 import {execFile} from 'node:child_process'
-import {today} from '../docs/model.js?v=school1'
+import {today} from '../docs/model.js?v=school2'
 
 const key=readFileSync(new URL('../teacher-key.local',import.meta.url))
 const path='/'+randomBytes(24).toString('hex')

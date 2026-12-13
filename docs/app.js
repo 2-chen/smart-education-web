@@ -1,28 +1,28 @@
-import {current,parseSchedule,normalize} from './bell.js?v=school1'
-import {weekly,schoolDay,lockView,classBanner,timetableRow,editor,readSchedule,importForm,sample as sampleGrid} from './timetable.js?v=school1'
-import {scanForm,scan,local,mistakeForm,readPaperText,addMistakes} from './capture.js?v=school1'
-import {readFile} from './importer.js?v=school1'
+import {current,parseSchedule,normalize} from './bell.js?v=school2'
+import {weekly,schoolDay,lockView,classBanner,timetableRow,editor,readSchedule,importForm,sample as sampleGrid} from './timetable.js?v=school2'
+import {scanForm,scan,local,mistakeForm,readPaperText,addMistakes} from './capture.js?v=school2'
+import {readFile} from './importer.js?v=school2'
 import {settings,darkView,audioActions,disposeRecording,recordModal} from './listen.js'
-import {games} from './games.js?v=school1'
-import {book,entries,practiceApp,familyModal,report,exportReport,receive} from './mistake-book.js?v=school1'
+import {games} from './games.js?v=school2'
+import {book,entries,practiceApp,familyModal,report,exportReport,receive} from './mistake-book.js?v=school2'
 let dark=false,bookTab='all',bookTopic='all',pendingReport
-import {setup,commons,planet,publishForm,details,shareLink,ideas} from './commons.js?v=school1'
-import {unique,output,focusOptions,scenes,contexts,planText,recipe,createLocal,priorityRows,titleOf,snapshot,unpack} from './recipes.js?v=school1'
+import {setup,commons,planet,publishForm,details,shareLink,ideas} from './commons.js?v=school2'
+import {unique,output,focusOptions,scenes,contexts,planText,recipe,createLocal,priorityRows,titleOf,snapshot,unpack} from './recipes.js?v=school2'
 let shelfTab='all',subject='all',offset=0,canGenerate=false,generated
 const shared=id=>state.shelf.find(x=>x.id===id&&!x.hidden)
 const shelfView=()=>commons(state,p,shelfTab,subject,offset)
 
-import {lab,bindLab,preset,resetLab,compareGraph,fromPrompt,experiment} from './lab.js?v=school1'
-import {stepsOf} from './compose.js?v=school1'
-import {plan,stats,reviewBody,taskForm,csv,due,advice,when} from './planner.js?v=school1'
+import {lab,bindLab,preset,resetLab,compareGraph,fromPrompt,experiment} from './lab.js?v=school2'
+import {stepsOf} from './compose.js?v=school2'
+import {plan,stats,reviewBody,taskForm,csv,due,advice,when} from './planner.js?v=school2'
 import {download} from './ui.js'
 let flow=[],dayOffset=0,recordFilter='all'
-import {library,filterRows,showImport,inspectBody} from './library.js?v=school1'
+import {library,filterRows,showImport,inspectBody} from './library.js?v=school2'
 import {extract} from './importer.js'
 let libraryTab='decks',editDeckID=null,inspectID=null
 import {btn,ib,icon,esc,select,head,empty} from './ui.js'
-import {bindShelf,startCourses,front,source,courseType,courseApp,setCourses,textbookForm,matchesCourse} from './courses.js?v=school1'
-import {mathModes,decimalMethod,sameNumber,blankSentence,reviewSchedule,periods,styles,orders,modeLabel,types,decks,today,makeApp,seed,record,count,mistakes,nextRow,pool} from './model.js?v=school1'
+import {bindShelf,startCourses,front,source,courseType,courseApp,setCourses,textbookForm,matchesCourse} from './courses.js?v=school2'
+import {mathModes,decimalMethod,sameNumber,blankSentence,reviewSchedule,periods,styles,orders,modeLabel,types,decks,today,makeApp,seed,record,count,mistakes,nextRow,pool} from './model.js?v=school2'
 const $=s=>document.querySelector(s), root=$('#app'), dialog=$('#dialog')
 const key='zhixu-study-v1'
 let state
@@ -75,10 +75,13 @@ function header(){
 function card(a,featured=false){
  const t=types[a.type], n=count(p,a), done=n>=a.goal
  const course=featured&&matchesCourse(p,a)?p.courses[a.type]:null
- const subtitle=course?.unit||deck(a).name
+ const material=deck(a)
+ const useUnitTitle=material.title&&a.name.startsWith(material.title)
+ const subtitle=useUnitTitle&&(!course?.unit||course.unit.endsWith(material.title))
+  ?material.name.split(' · ')[0]:course?.unit||material.name
  const method=a.deck==='decimal'?'计算与验算':featured&&stepsOf(a).length===2&&(!a.target||a.target==='tablet')?planText(a):modeName(a)
  return `<article class="card ${a.type}">
- <button class="face" data-act="study:${a.id}">
+ <button class="face${useUnitTitle?' unitTitle':material.title?' unitSubtitle':''}" data-act="study:${a.id}">
  <img alt="" class="art" src="art/${a.type}.svg?v=slai">
  <span class="subject" title="${esc(source(p,a))}"><span>${icon(t.icon,21)}</span><span class="subjectLabel">${t.subject} · ${esc(subtitle)}</span></span>
  <strong>${esc(a.name)}</strong>
@@ -140,7 +143,7 @@ function edit(a,old=null,detail='',material=null){
  ${old||a.parent||detail?`<form id="modify"  class="inline"><input aria-label="用一句话调整" placeholder="比如，改成耳机版，先练昨天错的" maxlength="180" required><button class="soft">${canGenerate&&!material?'用 Astra 调整':'调整'}</button></form>${canGenerate&&!material?'<small class="sendNotice">调整要求和练习设置会发送给 OpenAI。请勿填写个人信息。</small>':''}`:
  `<div class="tabs">${Object.entries(types).map(([k,v])=>btn('type:'+k,icon(v.icon)+v.subject,a.type===k?'soft':'')).join('')}</div>`}
  <form id="config">
- <div class="fields basics"><label>应用名称<input name="name" maxlength="16" required value="${esc(a.name)}"></label>
+ <div class="fields basics"><label>应用名称<input name="name" maxlength="${Math.max(16,a.name.length)}" required value="${esc(a.name)}"></label>
  ${material?'':`<label>学习资料<select name="deck">${select(deckList(a.type),a.deck)}</select></label>`}</div>
  ${material?materialEditor(material):''}
  <div class="fields"><label>练习方式<select name="mode">${select(a.type==='math'?mathModes(a.deck):t.modes,a.mode)}</select></label>
@@ -214,7 +217,7 @@ function promptToApp(s,base){
   return
  }
  if(!a){toast(base?'试试修改题量、题型或错题顺序':'目前可创建单词、古诗、闪卡或口算练习，请写明其中一类。');return}
- if(base&&a.target!==base.target&&a.target!=='tablet'&&a.name===base.name)a.name=(a.name.slice(0,10)+' · '+output[a.target]).slice(0,16)
+ if(base&&a.target!==base.target&&a.target!=='tablet'&&a.name===base.name&&a.name!==decks[a.deck]?.title)a.name=(a.name.slice(0,10)+' · '+output[a.target]).slice(0,16)
  edit(a,base?original:null,'本地创作 · '+(base&&generated?generated.name:source(p,a))+' · 每天 '+a.goal+' '+types[a.type].unit,base&&generated?{...generated,rows:materialRows()}:null)
 }
 function inspect(id){
@@ -551,7 +554,7 @@ function scannedBook(result){
  modal('核对教材',`<form id="bookScan">
  <label>学科<select name="type">${select({words:'英语',math:'数学'},book.includes('数学')?'math':'words')}</select></label>
  <label>教材版本与册次<input maxlength="30" name="label" value="${esc(book.slice(0,30))}"></label>
- <label>当前单元<input maxlength="24" name="unit" list="knownUnits"><datalist id="knownUnits">${(result.units||[]).map(u=>'<option value="'+esc(u)+'"></option>').join('')}</datalist></label>
+ <label>当前单元<input maxlength="96" name="unit" list="knownUnits"><datalist id="knownUnits">${(result.units||[]).map(u=>'<option value="'+esc(u)+'"></option>').join('')}</datalist></label>
  <p>${esc(result.units.join(' · '))}</p>
  ${rows.length?materialEditor({rows}):'<p>识别到的书名和单元将填入教材设置，请另选配套资料。</p>'}
  <div class="actions"><button class="primary">确认并选择练习资料</button></div></form>`)
@@ -773,7 +776,7 @@ function handle(action,id){
   case 'sheet':modal('导入题目表',`<form id="sheet"><p>支持 Excel、CSV 和文本，每行按题目、正确答案、原答案、学科、知识点、提示排列。前两项必填。</p><input name="file" type="file" accept=".xlsx,.csv,.txt,.docx,.pdf"><label>或直接粘贴<textarea rows="5" name="table" placeholder="1.44 ÷ 0.6,2.4,24,数学,小数除法"></textarea></label><div class="actions"><button class="primary">核对错题</button></div></form>`);break
   case 'books':openBooks();break
   case 'coursePrompt':promptToApp(types[id].subject+dialog.dataset.request);break
-  case 'earth':edit(createLocal('五年级 Unit 6 英语单词，每天 6 个，先选义再拼写，学会一个种一棵树'),null,'示例词表 · 五上 Unit 6 · 保护地球');break
+  case 'earth':edit(createLocal('五年级 Unit 6 英语单词，每天 6 个，先选义再拼写，学会一个种一棵树'),null,'示例词表 · '+decks.earth.name);break
   case 'localCreate':{
    const t=$('#generate textarea').value
    original=gptOriginal;generated=null
@@ -874,7 +877,7 @@ function handle(action,id){
   case 'remove':p.apps=p.apps.filter(x=>x!==a);commit();break
   case 'duplicate':{
    const {previous,...copy}=a
-   edit({...copy,id:makeApp(a.type).id,name:a.name.slice(0,12)+' 副本'});break
+   edit({...copy,id:makeApp(a.type).id,name:(a.name===decks[a.deck]?.title?a.name:a.name.slice(0,12))+' 副本'});break
   }
   case 'pin':p.pin=a.id;p.apps=[a,...p.apps.filter(x=>x!==a)];commit();toast('已置顶到学习首页');break
   case 'undo':Object.assign(a,a.previous,{previous:null});commit();toast('已恢复上一版设置');break
@@ -910,7 +913,7 @@ function handle(action,id){
    begin(app,app.mode,[item.row]);window.scrollTo(0,0);break
   }
   case 'inspect':inspect(id);break
-  case 'use':edit(makeApp(deck({deck:id}).type,{deck:id,...(decks[id]?.topic?{mode:'apply'}:{}),name:deck({deck:id}).name.slice(0,12)+'练习'}));break
+  case 'use':edit(makeApp(deck({deck:id}).type,{deck:id,...(decks[id]?.topic?{mode:'apply'}:{}),name:decks[id]?.title||deck({deck:id}).name.slice(0,12)+'练习'}));break
   case 'hint':{
    const val=$('#answer input')?.value
    session.hint=!session.hint;session.usedHint=true;render();if(val)$('#answer input').value=val;break

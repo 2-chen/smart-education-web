@@ -1,7 +1,7 @@
 import {esc,btn,icon,select} from './ui.js'
-import {readFile} from './importer.js?v=school1'
-import {unique} from './recipes.js?v=school1'
-import {record,makeApp} from './model.js?v=school1'
+import {readFile} from './importer.js?v=school2'
+import {unique} from './recipes.js?v=school2'
+import {record,makeApp} from './model.js?v=school2'
 
 export const local=location.origin==='http://127.0.0.1:8786'
 export function scanForm(kind){

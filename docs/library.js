@@ -1,5 +1,5 @@
 import {btn,icon,esc,select,head,empty,ib} from './ui.js'
-import {decks,types,pool,makeApp} from './model.js?v=school1'
+import {decks,types,pool,makeApp} from './model.js?v=school2'
 import {extract,readFile} from './importer.js'
 const formats={words:'英语词表',poem:'古诗接句',cards:'问答闪卡'}
 const samples={

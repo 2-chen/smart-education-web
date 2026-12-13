@@ -1,5 +1,5 @@
 import {btn,ib,esc,select,icon} from './ui.js'
-import {weekdays,localDate,lessons,weekIndex,normalize,hhmm,modes,current} from './bell.js?v=school1'
+import {weekdays,localDate,lessons,weekIndex,normalize,hhmm,modes,current} from './bell.js?v=school2'
 export const sample='时间,周一,周二,周三,周四,周五\n08:10-08:50,英语,数学,语文,英语,数学\n09:00-09:40,数学,英语,科学,语文,音乐'
 const local=location.origin==='http://127.0.0.1:8786'
 export function schoolDay(p,date=new Date()){

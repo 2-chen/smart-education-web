@@ -90,3 +90,21 @@ test('个人计时、跨天重置与合法棋局回放',()=>{
  for(const move of ['f3','e5','g4','Qh4#'])chess.move(move)
  assert(chess.isCheckmate())
 })
+
+test('沪教五上 Unit 6 保留完整英文题名，旧示例升级时保留学生自取的名称和记录',()=>{
+ const title='Why should we take care of the Earth?'
+ const p=seed()
+ startCourses(p)
+ const example=p.apps[0]
+ assert.equal(example.name,title)
+ example.name='保护地球'
+ p.courses.words.unit='Unit 6 · 保护地球'
+ p.apps.push({...example,id:'custom',name:'我的听写'})
+ const logs=JSON.stringify(p.logs)
+ startCourses(p)
+ assert.equal(p.apps[0].name,title)
+ assert.equal(p.courses.words.unit,'Unit 6 · '+title)
+ assert.equal(courseApp(p,'words').name,title)
+ assert.equal(p.apps.at(-1).name,'我的听写')
+ assert.equal(JSON.stringify(p.logs),logs)
+})

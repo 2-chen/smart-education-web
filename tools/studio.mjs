@@ -3,8 +3,8 @@ import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {extname,resolve} from 'node:path'
-import {mathModes,decks,types,orders,periods,styles} from '../docs/model.js?v=school1'
-import {recipe,output,scenes,focusOptions,contexts} from '../docs/recipes.js?v=school1'
+import {mathModes,decks,types,orders,periods,styles} from '../docs/model.js?v=school2'
+import {recipe,output,scenes,focusOptions,contexts} from '../docs/recipes.js?v=school2'
 
 const string={type:'string'}
 const choices=o=>({...string,enum:Array.isArray(o)?o:Object.keys(o)})
