@@ -2,11 +2,15 @@
 
 [在线预览](https://zhichao-chang.github.io/smart-education-web/) · [手表](https://zhichao-chang.github.io/smart-education-web/#watch) · [耳机](https://zhichao-chang.github.io/smart-education-web/#audio)
 
-学生个人学习工作台的交互原型。网页使用虚构学习档案和本地样题。GitHub Pages 从 main 分支的 docs 目录发布。
+首次打开会进入空白学习空间。可以填写昵称、选择年级，也可以直接导入资料、安排课表或打开创作台。选择教材版本后，自己指定单元。只选一科就只创建这一科的练习。
+
+右上角「个人空间 → 从零开始」用相同昵称另建空白空间，保留原有资料。带 `#start=昵称` 的链接可在当前浏览器创建或再次打开指定的演示空间。请用虚构昵称，链接中的信息对收到链接的人可见。
+
+[16 款标志提案](https://zhichao-chang.github.io/smart-education-web/brand/)可切换到实际首页预览。当前使用 D1「一笔扬帆」矢量稿。GitHub Pages 从 main 分支的 docs 目录发布。
 
 ## 学生创作和练习
 
-在首页输入「Unit 6 每天 5 词，先选义再例句填词」，核对预览后保存。可以继续用一句话调整，例如「改成耳机版，先听昨天错的词，停顿五秒再读例句」。沪教版（深圳）五年级上册 Unit 6《Why should we take care of the Earth?》的示例词表包含 16 个环境主题词和自编例句。词目参考[同步词汇资料](https://zy.21cnjy.com/25742702)，未核实具体学校教学进度。
+在首页点击「AI 创作」，输入「Unit 6 每天 5 词，先选义再例句填词」，核对预览后保存。可以继续用一句话调整，例如「改成耳机版，先听昨天错的词，停顿五秒再读例句」。沪教版（深圳）五年级上册 Unit 6《Why should we take care of the Earth?》的示例词表包含 16 个环境主题词和自编例句。词目参考[同步词汇资料](https://zy.21cnjy.com/25742702)，未核实具体学校教学进度。
 
 - 平板支持多步练习和例句填词。手表用翻卡自评。耳机与玩偶音响支持听练、留白和跟读。设备均为网页交互预览。
 - 错题优先读取当前学生同一资料的已完成题组，后续答对就移出待练列表。听完后可自评，单纯播放不计入答对。
@@ -40,7 +44,7 @@ node --use-env-proxy --env-file-if-exists=.env tools/studio.mjs
 
 ## 英语、数学与家校协作
 
-在「我的教材」选择版本和单元，或手动绑定资料。每个学习空间单独保存。首次使用展示英语 Unit 6 和小数除法示例。可以输入「本课英语先听音再拼写」，或切换到数学练习小数运算、图形与面积等。学校实际用书与进度由使用者核对。
+在「我的教材」选择版本和单元，或手动绑定资料。每个学习空间单独保存。可以输入「本课英语先听音再拼写」，或切换到数学练习小数运算、图形与面积等。学校实际用书与进度由使用者核对。
 
 五年级上册试用目录共 30 个单元，主题参考[沪教版深圳英语](https://book.21cnjy.com/store/349981.shtml)、[人教 PEP 英语](https://www.51jiaoxi.com/doc-18905603.html)、[人教版数学](https://www.renrendoc.com/paper/532463574.html)和[北师大版数学](https://jx.panqjy.cn/doc-18711623.html)。配套练习为自编示例。
 

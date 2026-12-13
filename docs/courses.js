@@ -11,17 +11,12 @@ const arithmetic=(deck,mode)=>makeApp('math',{
  deck,mode,goal:8,name:decks[deck]?.topic?decks[deck].name.split(' · ')[0]:(deck==='decimal'?'小数':'整数')+types.math.modes[mode],focus:'weak'
 })
 export function startCourses(p){
- if(p.courses){
-  const c=p.courses.words
-  if(c?.deck==='earth'&&c.unit==='Unit 6 · 保护地球')c.unit=unitName(editions.sh,5)
-  for(const app of p.apps){
-   if(app.deck==='earth'&&['保护地球','地球英语 · Unit 6'].includes(app.name))app.name=decks.earth.title
-  }
-  return
+ p.courses??={}
+ const c=p.courses.words
+ if(c?.deck==='earth'&&c.unit==='Unit 6 · 保护地球')c.unit=unitName(editions.sh,5)
+ for(const app of p.apps){
+  if(app.deck==='earth'&&['保护地球','地球英语 · Unit 6'].includes(app.name))app.name=decks.earth.title
  }
- const en=english('earth'),math=arithmetic('decimal','divide')
- p.courses={words:{deck:en.deck,book:'',unit:''},math:{deck:math.deck,mode:math.mode,book:'',unit:''}}
- p.apps.unshift(en,math)
 }
 export function front(p){
  const pins=[p.apps.find(a=>a.id===p.pin),p.apps.find(a=>a.type==='words'),p.apps.find(a=>a.type==='math')]
@@ -39,6 +34,7 @@ export function source(p,a){
  return [book,unit,d].filter(Boolean).join(' · ')
 }
 export function courseApp(p,type){
+ if(!p.courses[type])return null
  const {deck,mode}=p.courses[type]
  if(type==='math')return arithmetic(deck,mode)
  const a=english(deck)
@@ -48,12 +44,19 @@ export function courseApp(p,type){
  }
  return a
 }
-export function setCourses(p,data){
- const next={
-  words:{deck:data.wordsDeck,book:data.wordsBook.trim(),unit:data.wordsUnit.trim()},
-  math:{deck:data.mathDeck,mode:data.mathMode,book:data.mathBook.trim(),unit:data.mathUnit.trim()}
+export function setCourses(p,data,only=''){
+ const next=only?{...p.courses}:{}
+ for(const type of only?[only]:['words','math']){
+  const deck=data[type+'Deck'],book=data[type+'Book']?.trim()||'',unit=data[type+'Unit']?.trim()||''
+  if(!deck&&!book&&!unit)continue
+  if((decks[deck]||p.decks[deck])?.type!==type)throw Error(type==='words'?'请选择英语单元或本课词表。':'请选择数学单元或出题范围。')
+  next[type]={deck,book,unit}
+  if(type==='math'){
+   if(!Object.hasOwn(mathModes(deck),data.mathMode))throw Error('请选择数学练习类型。')
+   next.math.mode=data.mathMode
+  }
  }
- if((decks[next.words.deck]||p.decks[next.words.deck])?.type!=='words'||decks[next.math.deck]?.type!=='math'||!Object.hasOwn(mathModes(data.mathDeck),data.mathMode))throw Error('请检查资料和题型')
+ if(!Object.keys(next).length||(only&&!next[only]))throw Error('请至少选择一份学习资料，或取消返回。')
  p.courses=next
  const selected=Object.keys(next).map(type=>p.apps.find(a=>a.type===type&&matchesCourse(p,a))||courseApp(p,type))
  p.apps=[...selected,...p.apps.filter(a=>!selected.includes(a))]
@@ -74,26 +77,38 @@ function shelf(t,c){
  const books=Object.entries(editions).filter(([,b])=>b.type===t)
  const id=books.find(([,b])=>b.name===c.book)?.[0]
  const opts=Object.fromEntries(books.map(([k,b])=>[k,b.name]))
- return `<div class="catalogPick"><label>五上教材目录<select data-edition="${t}">${select({'':'自定义或选择版本',...opts},id)}</select></label><label>单元主题<select data-topic="${t}">${units(id,c.unit)}</select></label></div>`
+ return `<div class="catalogPick"><label>五上教材目录<select data-edition="${t}">${select({'':'自定义或选择版本',...opts},id)}</select></label><label>单元主题<select data-topic="${t}" ${id?'required':''}>${units(id,c.unit)}</select></label></div>`
 }
 function units(id,value){
  const b=editions[id]
- return select({'-1':'选择单元',...Object.fromEntries((b?.units||[]).map((_,i)=>[i,unitName(b,i)]))},String(b?.units.findIndex((_,i)=>unitName(b,i)===value)??-1))
+ const options=(b?.units||[]).map((_,i)=>unitName(b,i))
+ const index=options.indexOf(value)
+ return '<option value="">选择单元</option>'+select(Object.fromEntries(options.entries()),String(index))
 }
 export function bindShelf(f){
- const math=()=>{f.elements.mathMode.innerHTML=select(mathModes(f.elements.mathDeck.value),f.elements.mathMode.value)}
- f.elements.mathDeck.onchange=math
+ const math=()=>{
+  const key=f.elements.mathDeck.value
+  f.elements.mathMode.innerHTML=select(key?{'':'选择题型',...mathModes(key)}:{'':'请先选择出题范围'},'')
+  if(decks[key]?.topic)f.elements.mathMode.value='apply'
+ }
+ if(f.elements.mathDeck)f.elements.mathDeck.onchange=math
  for(const choice of f.querySelectorAll('[data-edition]')){
   const t=choice.dataset.edition
   const topic=f.querySelector('[data-topic="'+t+'"]')
   choice.onchange=()=>{
    topic.innerHTML=units(choice.value)
-   if(!choice.value)return
-   topic.value='0';topic.onchange()
+   topic.required=!!choice.value
+   f.elements[t+'Book'].value=editions[choice.value]?.name||''
+   topic.onchange()
   }
   topic.onchange=()=>{
-   const b=editions[choice.value],i=Number(topic.value)
-   if(!b||i<0)return
+   const b=editions[choice.value],i=topic.value===''?-1:Number(topic.value)
+   if(!b||i<0){
+    f.elements[t+'Unit'].value=''
+    f.elements[t+'Deck'].value=''
+    if(t==='math')math()
+    return
+   }
    const [deck,mode]=b.keys[i].split(':')
    f.elements[t+'Book'].value=b.name
    f.elements[t+'Unit'].value=unitName(b,i)
@@ -102,18 +117,18 @@ export function bindShelf(f){
   }
  }
 }
-export function textbookForm(p,online=false){
- const data=p.courses
+export function textbookForm(p,online=false,only=''){
+ const data=Object.fromEntries((only?[only]:['words','math']).map(type=>[type,p.courses[type]||{}]))
  return `<form id="books">
- <p>选择五年级上册版本和单元，自动关联主题练习。也可手动填写并绑定自己的资料。</p>
+ <p>${only?'请先为课堂选择'+types[only].subject+'资料。':'可以只选一门课。'}选择版本和单元，或手动关联自己的资料。</p>
  ${online?btn('scan:textbook',icon('image',16)+'识别封面、目录或英语词表','soft'):''}
  ${Object.entries(data).map(([t,c])=>{
  const words=t==='words',options=Object.fromEntries(Object.entries({...decks,...p.decks}).filter(([,d])=>d.type===t).map(([k,d])=>[k,d.name]))
  return `<fieldset><legend>${icon(types[t].icon,17)} ${types[t].subject}</legend>${shelf(t,c)}
- <div class="fields"><label>教材版本与册次<input name="${t}Book" maxlength="30" value="${esc(c.book)}" placeholder="按封面填写"></label>
- <label>当前单元<input name="${t}Unit" maxlength="96" value="${esc(c.unit)}" placeholder="${words?'例如 Unit 6':'例如 小数除法'}"></label></div>
- <div class="${words?'':'fields'}"><label>${words?'本课词表':'出题范围'}<select name="${t}Deck">${select(options,c.deck)}</select></label>
- ${words?'':'<label>运算类型<select name="mathMode">'+select(mathModes(c.deck),c.mode)+'</select></label>'}</div>
+ <div class="fields"><label>教材版本与册次<input name="${t}Book" maxlength="30" value="${esc(c.book||'')}" placeholder="按封面填写"></label>
+ <label>当前单元<input name="${t}Unit" maxlength="96" value="${esc(c.unit||'')}" placeholder="${words?'例如 Unit 6':'例如 小数除法'}"></label></div>
+ <div class="${words?'':'fields'}"><label>${words?'本课词表':'出题范围'}<select name="${t}Deck">${select({'':'选择资料',...options},c.deck)}</select></label>
+ ${words?'':'<label>运算类型<select name="mathMode">'+select(c.deck?{'':'选择题型',...mathModes(c.deck)}:{'':'请先选择出题范围'},c.mode)+'</select></label>'}</div>
  </fieldset>`
  }).join('')}
  <small>目录按 2026 秋主题整理，练习为自编示例。请对照手中的课本确认。</small>

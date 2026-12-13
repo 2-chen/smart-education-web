@@ -10,6 +10,10 @@ import {Chess} from '../docs/vendor/chess.js'
 test('旧账号保留原进度，教材和出题范围按学生保存',()=>{
  const p=seed(),peer=seed(true),before=JSON.stringify(p.logs)
  startCourses(p);startCourses(peer);startCourses(p)
+ assert.deepEqual(p.courses,{})
+ assert.equal(p.apps.length,2)
+ const selected={wordsDeck:'earth',mathDeck:'decimal',mathMode:'divide'}
+ setCourses(p,selected);setCourses(peer,selected)
  assert.equal(p.apps.length,4)
  assert.deepEqual(front(p).map(a=>a.deck),['earth','decimal'])
  assert.equal(before,JSON.stringify(p.logs))
@@ -95,6 +99,7 @@ test('沪教五上 Unit 6 保留完整英文题名，旧示例升级时保留学
  const title='Why should we take care of the Earth?'
  const p=seed()
  startCourses(p)
+ setCourses(p,{wordsDeck:'earth'})
  const example=p.apps[0]
  assert.equal(example.name,title)
  example.name='保护地球'

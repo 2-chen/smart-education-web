@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 544 700" role="img" aria-labelledby="title">
+ <title id="title">SAIL · 一笔扬帆</title>
+ <defs>
+  <linearGradient id="sail" gradientUnits="userSpaceOnUse" x1="185" y1="194" x2="466" y2="139">
+   <stop stop-color="#8d2070"/><stop offset=".38" stop-color="#da3776"/><stop offset="1" stop-color="#e53f79"/>
+  </linearGradient>
+  <linearGradient id="ribbon" gradientUnits="userSpaceOnUse" x1="154" y1="222" x2="348" y2="533">
+   <stop stop-color="#60165e"/><stop offset=".4" stop-color="#982571"/><stop offset=".75" stop-color="#d43679"/><stop offset="1" stop-color="#701766"/>
+  </linearGradient>
+  <linearGradient id="page" gradientUnits="userSpaceOnUse" x1="149" y1="267" x2="247" y2="125">
+   <stop stop-color="#ffb0bd"/><stop offset="1" stop-color="#e63776"/>
+  </linearGradient>
+  <linearGradient id="keel" gradientUnits="userSpaceOnUse" x1="169" y1="592" x2="179" y2="682">
+   <stop stop-color="#96266b"/><stop offset="1" stop-color="#681962"/>
+  </linearGradient>
+  <linearGradient id="hull" gradientUnits="userSpaceOnUse" x1="51" y1="527" x2="496" y2="627">
+   <stop stop-color="#e4447e"/><stop offset=".52" stop-color="#d83272"/><stop offset="1" stop-color="#ee467b"/>
+  </linearGradient>
+ </defs>
+ <path fill="url(#sail)" d="M98 295C119 221 166 195 259 151C342 112 417 75 474 20L412 317C308 277 187 248 178 288L145 336Z"/>
+ <path fill="url(#ribbon)" d="M224 215C191 233 176 258 178 283C181 326 292 338 371 365C456 394 485 457 437 511L302 541C391 488 330 463 245 436C157 407 78 366 98 295C122 239 165 204 224 215Z"/>
+ <path fill="url(#page)" d="M98 295C119 221 166 195 259 151C233 183 222 210 223 230C168 222 116 249 98 295Z"/>
+ <path fill="url(#keel)" d="M40 594Q42 602 46 609C68 656 134 684 197 684C282 684 357 653 408 620.8L360 575L51 565Z"/>
+ <path fill="url(#hull)" d="M46 609C26 568 22 523 99 523C189 523 311 587 515 447C482 556 432 643 321 646C226 649 39 554 46 609Z"/>
+</svg>

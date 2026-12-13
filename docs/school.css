@@ -60,3 +60,67 @@ dialog:has(#editTime),dialog:has(#outside),dialog:has(#books){width:min(calc(100
 }
 .face.unitSubtitle .subjectLabel{white-space:normal;text-align:left;line-height:1.25;font-size:13px}
 .face.unitSubtitle .subject{flex:none}
+
+/* First visit */
+.welcome{display:grid;grid-template-columns:1.35fr 1fr;align-items:center;position:relative;isolation:isolate;
+ overflow:hidden;border-radius:28px;border:1px solid white;padding:clamp(32px,4vw,60px);
+ background:radial-gradient(ellipse at 94% 5%,#eee1ff,transparent 56%),linear-gradient(112deg,#fff 15%,#fff4fa 55%,#f8dcf0);
+ box-shadow:0 14px 50px #5a23500a}
+.setupCopy{max-width:500px}
+.setupCopy h1{font-size:clamp(32px,3.4vw,46px);letter-spacing:-.025em}
+.setupCopy .date{color:var(--accent);font-size:14px;letter-spacing:.05em;margin-bottom:16px}
+.setupCopy p{margin:10px 0 14px;font-size:16px}
+.setupCopy label{font-size:14px}
+.setupCopy :is(input,select){border-radius:13px;min-height:48px;padding:11px 14px}
+.setupCopy select:has(option[value=""]:checked){color:var(--muted)}
+.launchActions{display:flex;flex-wrap:wrap;align-items:center;gap:18px;margin-top:30px}
+.launchActions .primary{min-height:48px;font-size:15px;border-radius:14px;padding:0 23px;background:var(--slai-gradient)}
+.welcomeArt{position:absolute;width:42%;right:2%;height:100%;display:grid;place-items:center;z-index:-1;isolation:isolate}
+.welcomeArt img{height:82%;width:80%;position:absolute;object-fit:contain;filter:drop-shadow(0 16px 14px #86378819)}
+.welcomeArt:before,.welcomeArt:after{content:"";position:absolute;width:105%;height:58%;border:2px solid #fffb;border-radius:50%;transform:rotate(-28deg);z-index:-1}
+.welcomeArt:after{transform:rotate(22deg);opacity:.7;width:90%}
+.welcomeArt>svg{position:absolute;padding:14px;box-sizing:content-box;border-radius:18px;background:#fffc;color:#a64691;box-shadow:0 10px 30px #6a347518;transform:rotate(-14deg);left:7%;top:27%}
+.welcomeArt>svg:nth-of-type(2){left:auto;right:6%;top:55%;transform:rotate(14deg);color:#8052ac}
+.welcomeArt>svg:last-child{left:78%;top:13%;padding:0;color:#d55892;background:none;box-shadow:none}
+.firstSteps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:22px 0}
+.firstSteps button{background:white;padding:24px;gap:14px;justify-content:flex-start;text-align:left;border:1px solid #51234a0d;box-shadow:0 8px 26px #4d1f4e06;border-radius:20px}
+.firstSteps button:hover{border-color:#dfbfdc;transform:translateY(-2px)}
+.firstSteps button span{display:grid;place-items:center;width:48px;height:48px;flex:none;border-radius:15px;color:#b43579;background:#fce6f0}
+.firstSteps button:nth-child(2) span{color:#774292;background:#f1e7fa}
+.firstSteps button:nth-child(3) span{color:#ac582d;background:#fff0dc}
+.firstSteps b{font-size:17px;font-weight:600}
+.firstSteps small{display:block;font-weight:400;margin-top:4px}
+.firstSteps button>svg{margin-left:auto;color:#ad97b0}
+@media(max-width:960px){
+ .welcome{grid-template-columns:1.55fr 1fr}
+ .welcomeArt{width:36%}
+ .welcomeArt>svg{left:0;padding:9px;top:19%}
+ .welcomeArt>svg:nth-of-type(2){right:0;top:63%}
+ .firstSteps{gap:10px}
+ .firstSteps button{padding:16px;gap:10px}
+ .firstSteps button>svg{display:none}
+ .firstSteps small{font-size:12px}
+}
+@media(max-width:720px){
+ .welcome{display:block;padding:26px 22px;border-radius:22px}
+ .setupCopy .date{font-size:12px;margin-bottom:10px}
+ .setupCopy h1{font-size:clamp(22px,5.7vw,30px);max-width:73%}
+ .setupCopy p{font-size:14px;margin:10px 0 4px;max-width:68%}
+ .welcomeArt{top:12px;right:-4px;height:125px;width:34%}
+ .welcomeArt img{width:95%}
+ .welcomeArt>svg{display:none}
+ .setupCopy .fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .setupCopy :is(input,select){min-height:44px;padding:10px}
+ .launchActions{gap:10px;margin-top:22px}
+ .launchActions .primary{padding:0 14px;font-size:14px;min-height:44px}
+ .firstSteps{grid-template-columns:1fr;margin-top:16px}
+ .firstSteps button{border-radius:16px;padding:14px 17px;gap:14px}
+ .firstSteps button>svg{display:block}
+ .firstSteps b{font-size:16px}
+ .firstSteps small{margin-top:1px}
+}
+@media(max-width:359px){.setupCopy .fields{grid-template-columns:1fr;gap:0}.welcome{padding:20px 16px}}
+.addLesson{padding:24px;text-align:center;display:grid;justify-items:center;align-content:center;border:1.5px dashed #d9bdd8;background:#fffc;border-radius:22px}
+.addLesson>svg{color:var(--accent);margin-bottom:14px}
+.addLesson p{margin:8px 0 16px}
+@media(max-width:720px){.addLesson{padding:18px}.addLesson>svg,.addLesson p{display:none}.addLesson h2{font-size:16px;margin-bottom:12px}}

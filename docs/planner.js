@@ -41,7 +41,7 @@ export function plan(p,d){
  `<div class="week">${Array.from({length:7},(_,i)=>btn('date:'+i,`<span>${dayName(i)}</span><b>${+today(i).slice(8)}</b>${(p.tasks||[]).some(t=>t.day===today(i)&&!t.done)?'<i></i>':''}`,i===d?'current':'')).join('')}</div>
  <div class="split"><div class="panel">
  <div class="title"><h2>${dayName(d)}的安排</h2>${btn('quick','只练 5 题'+icon('arrow-right',16),'text')}</div>
- ${timeline(p,d)}</div>
+ ${timeline(p,d)||'<p>还没有安排，可以添加一个学习任务。</p>'}</div>
  <aside><section class="panel"><h2>${icon('calendar-check',22)}复习日历</h2>
  <p>今天有 <b>${n}</b> 道题可以复习。当天答错的题优先重练。</p>
  ${p.apps.map(a=>`<div class="row"><div class="grow">${esc(a.name)}<small>${due(p,a).length} 道到期</small></div>${btn('review:'+a.id,'查看','soft')}</div>`).join('')}</section>
@@ -58,6 +58,7 @@ function metrics(list){
  return {good,errors,rate:percentage(good,list.length),n:list.length}
 }
 export function advice(p){
+ if(!p.apps.length)return ['选择教材，或用自己的资料创建第一个练习。','books','选择教材']
  const pending=p.apps.map(a=>({a,wrong:mistakes(p,a).length,due:due(p,a).length,left:Math.max(0,a.goal-count(p,a))})).sort((a,b)=>b.wrong-a.wrong||b.due-a.due||b.left-a.left)[0]
  const {a,wrong,due:n,left}=pending
  const name=esc(a.name)

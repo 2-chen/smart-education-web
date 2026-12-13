@@ -1,0 +1,64 @@
+*{box-sizing:border-box}
+body{margin:0;background:#faf8fb;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#311f36}
+button,a{color:inherit;font:inherit;font-weight:550;text-decoration:none;cursor:pointer}
+button{background:none;border:0}
+a:hover{color:#962777}
+.wrap{width:min(1120px,92vw);margin:auto}
+header{background:white;border-bottom:1px solid #ece2ed;font-size:14px}
+header .wrap,.brand,.headline,footer,.meta,.samples,.actions,.lockup,#grid button div,nav{display:flex;align-items:center;gap:12px}
+header .wrap,.headline,#grid button div,footer{justify-content:space-between}
+header .wrap{height:68px}
+.brand{font:bold 21px Arial;letter-spacing:.07em}
+.brand span{font:13px Arial;letter-spacing:.04em;color:#844077}
+.headline{margin:34px 0 20px;align-items:baseline}
+.headline h1{margin:0;font-size:31px;letter-spacing:-.03em}
+p{margin:0;color:#715e74}
+.showcase{display:grid;grid-template-columns:1fr 1.16fr;overflow:hidden;background:white;border-radius:28px;border:1px solid #ece5ee;box-shadow:0 20px 40px #63345b06;scroll-margin:18px}
+.art{display:grid;place-items:center;min-height:340px;position:relative;background:radial-gradient(ellipse at 48% 47%,white 15%,#fff8fb 53%,#f2ebf9)}
+.art img{position:absolute;width:74%;height:74%;object-fit:contain}
+.story{padding:38px 9%;align-self:center}
+.meta{color:#963778;font-weight:600;font-size:14px}
+#serial,#grid span{font:600 13px/1.6 ui-monospace,monospace;letter-spacing:.1em;color:#907792}
+#serial{color:#fff;background:#852c7c;border-radius:7px;padding:3px 11px}
+h2{margin:12px 0 7px;font-size:clamp(28px,3vw,40px);line-height:1.28;letter-spacing:-.025em}
+.story p{font-size:16px;line-height:1.85;min-height:5.5em}
+.samples{margin:22px 0 26px;gap:19px}
+.lockup{gap:6px}
+.lockup img{width:39px;height:42px;object-fit:contain}
+.lockup strong{font:800 24px/.98 Arial;letter-spacing:.08em}
+em{font-style:normal;background:linear-gradient(110deg,#d55892,#7d308c);color:transparent;background-clip:text}
+.lockup small{display:block;font:600 11px Arial;letter-spacing:.14em;color:#795072}
+.screen,.mono{display:grid;place-items:center;border-radius:14px;width:46px;height:46px;background:#f6f1f7}
+.mono{background:#402345}
+#stamp{background:white;width:28px;height:28px;mask:var(--mark) center/contain no-repeat;-webkit-mask:var(--mark) center/contain no-repeat}
+.actions{gap:20px;color:#872774}
+.primary{background:linear-gradient(110deg,#c83f79,#792b83);border-radius:13px;color:white;padding:12px 21px}
+.primary:hover{color:white;filter:brightness(1.09)}
+nav{gap:8px;margin:30px 0 16px;flex-wrap:wrap}
+nav button{padding:8px 16px;border-radius:24px;color:#725c74;font-size:14px}
+nav button:hover{background:#f8eef8}
+nav button[aria-pressed=true]{background:#eedfee;color:#852479}
+#grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+#grid button{background:#fff;padding:18px 22px;border:1px solid #eee8ef;border-radius:20px;transition:.18s}
+#grid button:hover{transform:translateY(-3px);border-color:#daacca}
+#grid button[aria-pressed=true]{box-shadow:0 0 0 2px #ac4388}
+#grid img{width:100%;height:132px;object-fit:contain;margin:14px auto 16px;display:block}
+#grid b{font-weight:570}
+#grid small{color:#a82a72;font-size:12px}
+footer{margin:32px 0 44px;color:#866c85;font-size:13px}
+@media(max-width:840px){
+ .story{padding:24px}.art{min-height:290px}.showcase{grid-template-columns:1fr 1.3fr}
+ #grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ nav{gap:4px}nav button{padding:8px 12px}
+}
+@media(max-width:640px){
+ header .wrap{height:58px}.brand{gap:6px}.brand span{font-size:11px}
+ .headline{margin:22px 0 14px}.headline h1{font-size:23px}.headline p{font-size:12px}
+ .showcase{grid-template-columns:1fr;border-radius:21px}.art{min-height:218px}
+ .story{padding:20px}.story p{min-height:0;font-size:14px}.samples{margin:16px 0}
+ .actions{font-size:14px;gap:14px}.primary{padding:11px 14px}
+ #grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ #grid button{padding:12px}#grid img{height:96px}
+ nav{margin:18px 0 14px}
+ footer{font-size:12px}
+}

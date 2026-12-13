@@ -180,7 +180,7 @@ input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);margin:0}
 }
 @media(max-width:720px){
  .bar{padding:12px 18px 0;gap:10px;justify-content:space-between}
- .brand{font-size:17px;gap:8px}.brand img{width:37px}.profile>span:nth-child(2){display:inline}
+ .brand{font-size:17px;gap:8px}.brand img{width:37px;height:37px}.profile>span:nth-child(2){display:inline}
  nav{height:42px;gap:0;justify-content:space-between;order:2}nav button{font-size:14px}
  .devices{width:100%;order:1}.devices button{flex:1;padding:5px 0;gap:4px}.devices button:last-child{flex:1.45}
  main{width:calc(100% - 32px);padding:26px 0 44px;max-width:530px}
@@ -341,19 +341,9 @@ button:disabled{opacity:.65;cursor:default}
 .watchFace>strong{font-size:21px}
 .deviceInfo .caption{overflow-wrap:anywhere}
 @media(max-width:720px){.stats{font-size:11px;justify-content:space-between;padding-inline:12px}.listenActions{margin-top:9px}}
+.brand img{object-fit:contain}
 .wordmark{display:grid;gap:3px;text-align:left;font-family:Inter,"Helvetica Neue",Arial,sans-serif}
 .wordmark strong{display:flex;font-size:1.24em;line-height:.92;font-weight:800;letter-spacing:.08em}
 .wordmark strong span:first-child{color:var(--accent)}
 @supports (background-clip:text){.wordmark strong span:first-child{background:var(--slai-gradient);background-clip:text;color:transparent}}
 .wordmark small{font-size:.55em;line-height:1;font-weight:600;letter-spacing:.16em;color:#785872}
-@media(prefers-reduced-motion:no-preference){
- .launch .wordmark strong span:first-child{animation:moveAI 1s ease-in-out}
- .launch .wordmark strong span:last-child{animation:moveL 1s ease-in-out}
- @keyframes moveAI{0%,25%{transform:translateX(.7em)}85%,100%{transform:none}}
- @keyframes moveL{
-  0%,25%{transform:translateX(-1.17em)}
-  45%{transform:translate(-1.17em,-.25em);opacity:0}
-  65%{transform:translate(0,-.25em);opacity:0}
-  90%,100%{transform:none}
- }
-}
