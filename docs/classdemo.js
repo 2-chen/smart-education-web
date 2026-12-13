@@ -33,3 +33,16 @@ export function demoClass(){
  }
  return state
 }
+
+// A second independent cohort for comparing school-level activity.
+export function secondClass(){
+ const room=demoClass()
+ room.people=room.people.slice(0,9)
+ room.people.forEach((p,i)=>{
+  p.playCode='DE02'+(1000+i)
+  p.name=['笑笑','皓皓','杉杉','晨光','朵儿','小童','心心','小林','悦悦'][i]
+  p.logs=p.logs.filter((_,j)=>(i+j)%4!==0)
+ })
+ room.artworks=room.artworks.slice(0,1)
+ return room
+}

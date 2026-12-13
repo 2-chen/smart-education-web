@@ -24,9 +24,9 @@ export function sharedWorks(state,p){
  const own=items.filter(w=>w.author===p.author&&w.status!=='approved')
  const rows=items.filter(w=>w.status==='approved').map(w=>'<div class="sharedTile">'+tile(w.project,'fork:'+w.id)+(p.author===w.author?btn('withdrawArt:'+w.id,'撤回','text'):btn('reportArt:'+w.id,'举报','text'))+'</div>')
  const statuses={pending:'等待老师审核',reported:'暂时隐藏，等待复核',returned:'请修改后再提交'}
- return !rows.length&&!own.length?'':`<section class="projectList"><h2>创作室 · 本机共创</h2><div>${rows.join('')}${own.map(w=>'<div class="sharedTile">'+tile(w.project,'project:'+w.work)+'<small>'+esc(statuses[w.status]||'请重新送审')+(w.status==='returned'?' · '+esc(reasons[w.reason]||reasons.other):'')+'</small>'+btn('withdrawArt:'+w.id,'撤回','text')+'</div>').join('')}</div></section>`
+ return !rows.length&&!own.length?'':`<section class="projectList"><h2>创作室 · 共创作品</h2><div>${rows.join('')}${own.map(w=>'<div class="sharedTile">'+tile(w.project,'project:'+w.work)+'<small>'+esc(statuses[w.status]||'请重新送审')+(w.status==='returned'?' · '+esc(reasons[w.reason]||reasons.other):'')+'</small>'+btn('withdrawArt:'+w.id,'撤回','text')+'</div>').join('')}</div></section>`
 }
-export function makeStudio({person,state,save,speak,silence,toast,online,hold}){
+export function makeStudio({person,state,save,speak,silence,toast,online,hold,submitShared}){
  let s=empty(),detach,holder,pending,serial=0
  function cleanup(){
   serial++
@@ -37,8 +37,9 @@ export function makeStudio({person,state,save,speak,silence,toast,online,hold}){
  function getWork(id){return person().works?.find(w=>w.id===id)}
  function open(id,fork=false){
   clear()
-  const shared=fork&&state.artworks?.find(w=>w.id===id&&w.status==='approved')
   const work=!fork&&getWork(id)
+  const shared=fork?state.artworks?.find(w=>w.id===id&&w.status==='approved'):
+   !work&&submitShared&&state.artworks?.find(w=>w.work===id&&w.author===person().author)
   if(shared||work){
    const risk=projectRisk(shared?shared.project:last(work))
    if(risk)return hold(risk)
@@ -152,7 +153,7 @@ export function makeStudio({person,state,save,speak,silence,toast,online,hold}){
    <section class="makerPreview">
     <div class="previewBar"><b>${esc(project?.title||'实时预览')}</b><div>${project?(canCode(p)?chip('source','代码','text'):'')+chip('copy','存为副本','text'):''}</div></div>
     ${project?`<div class="deviceTabs">${Object.entries(output).map(([key,label])=>chip('mode:'+key,label,s.mode===key?'soft':'text')).join('')}${chip('stop','停止朗读','text')}</div>
-     <div class="stage ${s.mode}"><div class="runBox"></div></div><small>${s.work?'已保存在本机 · '+s.work.history.length+' 个版本':'作品预览 · 保存后计入学习记录'}</small>`:
+     <div class="stage ${s.mode}"><div class="runBox"></div></div><small>${s.work?(submitShared?'草稿仅在当前页面保留 · ':'已保存在本机 · ')+s.work.history.length+' 个版本':'作品预览 · 保存后计入学习记录'}</small>`:
      `<div class="inspiration"><span>${icon('wand-sparkles',32)}</span><h2>从一个想法开始</h2><p>写下自己的点子，或拆开一个作品，看看它是怎么做的。</p><div>${ideas.map((item,i)=>chip('example:'+i,'<span>'+esc(item.icon)+'</span>'+esc(item.title),'sampleIdea '+item.theme)).join('')}</div></div>`}
    </section>
    </div><dialog class="projectModal"></dialog>`
@@ -270,13 +271,18 @@ note|memo|我想记下…</pre><p>可选配色有 berry、space、sun、ocean。
   }
   if(cmd==='share'){
    if(s.private||s.work?.private)return toast('使用个人资料的作品仅保存在自己的空间。')
-   return dialog('交给老师审核',`<p>提交《${esc(s.project.title)}》的当前版本。审核通过后，这个浏览器里的同学就能试用和改编。请先和监护人一起确认，作品里没有个人信息。</p><p>对话、笔记、答题记录和附加题目留在自己的空间。重新提交会替换旧版，可在共创社区撤回。</p>${online()?'<p>提交时会将作品代码发给 OpenAI 做内容检查。</p>':''}${chip('publish','确认送审','primary')}`)
+   return dialog('交给老师审核',`<p>提交《${esc(s.project.title)}》的当前版本。审核通过后，${submitShared?'配对到本班的同学':'这个浏览器里的同学'}就能试用和改编。请先和监护人一起确认，作品里没有个人信息。</p><p>对话、笔记、答题记录和附加题目留在自己的空间。重新提交会替换旧版，可在共创社区撤回。</p>${online()?'<p>提交时会将作品代码发给 OpenAI 做内容检查。</p>':''}${chip('publish','确认送审','primary')}`)
   }
   if(cmd==='publish'){
    if(s.private||s.work?.private)return
    const el=holder.querySelector('dialog')
    if(!await checkChange(s.project,el,b))return
    if(!s.work)commit(s.project,'保存副本')
+   if(submitShared){
+    try{await submitShared(s.work.id,s.project);el.close();toast('已交给本班老师审核。')}
+    catch(err){toast(err.message)}
+    return
+   }
    const added=queue(state,p,s.project,s.work,unique)
    save();el.close();toast(added?'已交给老师审核。可在共创社区查看进度。':'这个版本已经提交过了。')
   }

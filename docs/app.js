@@ -1,10 +1,13 @@
-import {teacherDesk} from './teacher.js'
-import {demoClass} from './classdemo.js'
+import {connectLive} from './live.js'
+import {portals} from './portals.js'
+import {accountTime,blocked,effective,typeOfDevice,schoolNotices,bulletin,deviceNames,classNames} from './campus.js'
+import {teacherDesk} from './teacher.js?v=campus1'
+import {demoClass} from './classdemo.js?v=campus1'
 import {ageBand,bandNames,canChat,inspect,screenText,event as safetyEvent,messages,decide,reasons} from './guardian.js'
 import {clips,voices} from './voice-bank.js'
 import {voicePanel,narrator} from './voice.js'
-import {makeStudio,creations,sharedWorks} from './workshop.js?v=guard1'
-import {roleLinks,roleView,roleAction} from './roles.js?v=guard1'
+import {makeStudio,creations,sharedWorks} from './workshop.js?v=campus1'
+import {roleLinks,roleAction} from './roles.js?v=campus1'
 import {student,startSpace,welcome,firstSteps} from './start.js?v=studio1'
 import {current,parseSchedule,normalize} from './bell.js?v=school2'
 import {weekly,schoolDay,lockView,classBanner,timetableRow,editor,readSchedule,importForm,sample as sampleGrid} from './timetable.js?v=school2'
@@ -13,31 +16,40 @@ import {readFile} from './importer.js?v=school2'
 import {settings,darkView,audioActions,disposeRecording,recordModal} from './listen.js?v=studio1'
 import {games} from './games.js?v=school2'
 import {book,entries,practiceApp,familyModal,report,exportReport,receive} from './mistake-book.js?v=studio1'
-let dark=false,bookTab='all',bookTopic='all',pendingReport
 import {setup,commons,planet,publishForm,details,shareLink,ideas} from './commons.js?v=school2'
 import {unique,output,focusOptions,scenes,contexts,planText,recipe,createLocal,priorityRows,titleOf,snapshot,unpack} from './recipes.js?v=school2'
-let shelfTab='all',subject='all',offset=0,canGenerate=false,generated
-const shared=id=>state.shelf.find(x=>x.id===id&&!x.hidden)
-const shelfView=()=>commons(state,p,shelfTab,subject,offset)
-
 import {lab,bindLab,preset,resetLab,compareGraph,fromPrompt,experiment} from './lab.js?v=school2'
 import {stepsOf} from './compose.js?v=school2'
 import {plan,stats,reviewBody,taskForm,csv,due,advice,when} from './planner.js?v=launch1'
 import {download} from './ui.js'
-let flow=[],dayOffset=0,recordFilter='all'
 import {library,filterRows,showImport,inspectBody} from './library.js?v=guard1'
 import {extract} from './importer.js'
-let libraryTab='decks',editDeckID=null,inspectID=null
 import {btn,ib,icon,esc,select,head,empty} from './ui.js'
 import {bindShelf,startCourses,front,source,courseType,courseApp,setCourses,textbookForm,matchesCourse} from './courses.js?v=launch1'
 import {mathModes,decimalMethod,sameNumber,blankSentence,reviewSchedule,periods,styles,orders,modeLabel,types,decks,today,makeApp,record,count,mistakes,nextRow,pool} from './model.js?v=school2'
 const $=s=>document.querySelector(s), root=$('#app'), dialog=$('#dialog')
 const params=new URLSearchParams(location.search)
-const demo=params.get('demo')==='1'
+const live=await connectLive()
+if(live?.failed){
+ // Keep invalid links on the pairing screen without loading a personal profile.
+ document.title='SAIL · 请重新配对'
+}else{
+ startApp()
+}
+function startApp(){
+let dark=false,bookTab='all',bookTopic='all',pendingReport
+let shelfTab='all',subject='all',offset=0,canGenerate=false,generated
+const shared=id=>state.shelf.find(x=>x.id===id&&!x.hidden)
+const shelfView=()=>commons(state,p,shelfTab,subject,offset)
+let flow=[],dayOffset=0,recordFilter='all'
+let libraryTab='decks',editDeckID=null,inspectID=null
+const demo=!!live||params.get('demo')==='1'
 const key=demo?'sail-class-demo-v1':'zhixu-study-v1'
-let visitingClass=false
-let state
-try{state=JSON.parse(localStorage.getItem(key))}catch{}
+let visitingClass=false,leavingDemo=false
+let state=live?{...live.initial,index:0,people:live.initial.people||[student()]}:null
+if(!live){
+ try{state=JSON.parse(localStorage.getItem(key))}catch{}
+}
 state??=demo?demoClass():{index:0,people:[]}
 if(!state.people.length){
  const first=startSpace(state,location.hash)
@@ -56,7 +68,7 @@ for(const person of state.people){
 setup(state)
 let companion=false,focusDuration=300,remaining=300,focusEnd=0,focusInterval
 let p=state.people[state.index], timer, draft, original, session, device='tablet', page='home', playback, speechTimer
-const save=()=>{try{localStorage.setItem(key,JSON.stringify(state))}catch{toast('浏览器存储不可用，刷新后本次修改会丢失。')}}
+const save=()=>{if(live||leavingDemo)return;try{localStorage.setItem(key,JSON.stringify(state))}catch{toast('浏览器存储不可用，刷新后本次修改会丢失。')}}
 function toast(s){const el=$('#toast');(dialog.open?dialog:document.body).append(el);clearTimeout(timer);el.textContent=s;el.classList.add('visible');timer=setTimeout(()=>el.classList.remove('visible'),3200)}
 save()
 const club=games({person:()=>p,people:()=>state.people,save,render,modal,toast})
@@ -85,12 +97,23 @@ function brand(){
  return btn('home',`<img src="${logo}" width="42" height="42" alt="">`+wordmark,
   'brand','aria-label="SAIL by SLAI · 学习首页"')
 }
+function networkBar(){
+ if(!live)return ''
+ const role={teacher:'教师端',parent:'家长端',school:'学校端',student:deviceNames[live.device]}[live.role]
+ return '<div class="networkBar"><b>'+role+' · '+(connectionError?'已断开':'实时联动')+'</b><small>'+(classNames[state.classId]||'全校')+' · 虚构演示数据</small></div>'
+}
+function notices(){
+ const note=schoolNotices(state)[0]
+ const pending=p.tasks?.filter(t=>t.from&&!t.done&&t.day===today()).length
+ return (note?'<div class="cpNotice"><b>'+bulletin[note.topic][0]+'</b><span>'+bulletin[note.topic][1]+'</span></div>':'')+
+  (pending?'<div class="cpNotice"><b>今天有 '+pending+' 项家校任务</b>'+btn('page:plan','查看学习计划','text')+'</div>':'')
+}
 function header(){
- return `${demo?'<div class="demoStrip"><span>五年级三班 · 虚构演示数据</span>'+btn('page:teacher',icon('graduation-cap',16)+'教师工作台','text')+'</div>':''}<header><div class="bar">
+ return networkBar()+`${demo&&!live?'<div class="demoStrip"><span>五年级三班 · 虚构演示数据</span>'+btn('page:teacher',icon('graduation-cap',16)+'教师工作台','text')+btn('page:parent','家长端','text')+btn('page:school','学校端','text')+'</div>':''}<header><div class="bar">
  ${brand()}
- <nav>${Object.entries(pages).map(([k,v])=>btn('page:'+k,v,'',page===k&&device==='tablet'&&!session?'aria-current="page"':'')).join('')}</nav>
- <div class="devices" aria-label="设备预览">${Object.entries(devices).map(([k,[i,v]])=>btn('device:'+k,icon(i,17)+v,'',`aria-pressed="${device===k}" title="${v}预览"`)).join('')}</div>
- ${btn('profile',`<span class="avatar">${esc(p.name.slice(-1)||"我")}</span><span>${esc(p.name||"我的空间")}</span>${icon('chevron-down',15)}`,'profile','aria-label="切换学生或设置"')}
+ <nav>${live&&device!=='tablet'?'':Object.entries(pages).map(([k,v])=>btn('page:'+k,v,'',page===k&&device==='tablet'&&!session?'aria-current="page"':'')).join('')}</nav>
+ <div class="devices" aria-label="设备预览">${Object.entries(devices).filter(([k])=>!live||live.device===k).map(([k,[i,v]])=>btn('device:'+k,icon(i,17)+v,'',`aria-pressed="${device===k}" title="${v}预览"`)).join('')}</div>
+ ${live?'<b>'+esc(p.name)+'</b>':btn('profile',`<span class="avatar">${esc(p.name.slice(-1)||"我")}</span><span>${esc(p.name||"我的空间")}</span>${icon('chevron-down',15)}`,'profile','aria-label="切换学生或设置"')}
  </div></header>`
 }
 function card(a,featured=false){
@@ -133,12 +156,12 @@ function shortcuts(){
  const weak=entries(p).filter(x=>x.available&&x.stage===0)
  const [tip,action,label]=weak.length?[esc(weak[0].skill)+'还有待订正的题。先复练，再核对方法。','page:book','去订正']:advice({...p,apps:front(p)})
  return `<div class="quickRow"><div class="panel nextStudy"><div class="tile words">${icon('lightbulb',23)}</div><div class="grow"><b>复习建议</b><small>${tip}</small></div>${btn(action,label+icon('arrow-right',16),'text')}</div>
- <div class="panel shortcutLinks">${btn('page:plan',icon('calendar-check',22)+'学习计划')}${btn('quick',icon('timer',22)+'练五题')}${btn('import',icon('file-up',22)+'导入资料')}${btn('startFocus',icon('paw-print',22)+'安静陪学')}</div></div>`
+ <div class="panel shortcutLinks">${btn('page:plan',icon('calendar-check',22)+'学习计划')}${btn('quick',icon('timer',22)+'练五题')}${btn('import',icon('file-up',22)+'导入资料')}${live?btn('page:stats',icon('chart-spline',22)+'学习记录'):btn('startFocus',icon('paw-print',22)+'安静陪学')}</div></div>`
 }
 function home(){
  if(!p.apps.length){
   const intro=p.welcome?welcome(p):`<div class="intro"><div><div class="date">${date()}</div><h1>${greeting()}，${esc(p.name||'同学')}</h1></div>${btn('profile',icon('user-round')+'个人空间','soft')}</div>`
-  return intro+creations(p)+firstSteps(p.welcome)+(p.welcome?'':creator())+roleLinks('home')
+  return intro+creations(p)+firstSteps(p.welcome)+(p.welcome?'':creator())+(live?'':roleLinks('home'))
  }
  let goal=0,n=0
  const featured=front(p)
@@ -149,7 +172,7 @@ function home(){
  <div class="courseBar">${btn('page:schedule',icon('calendar-days',17)+'课程表'+icon('chevron-right',14),'text')}${btn('books',icon('book-open-text',17)+'我的教材'+icon('chevron-right',14),'text')}
  <small>${Object.values(p.courses).map(c=>esc(c.book||c.unit||'')).filter(Boolean).join(' · ')||'可关联课本与学习资料'}</small>
  ${btn('page:apps','全部应用'+icon('chevron-right',15),'text')}</div>
- ${creations(p)}${creator()}${shortcuts()}${roleLinks("home")}`
+ ${creations(p)}${creator()}${shortcuts()}${live?"":roleLinks("home")}`
 }
 function apps(){return head('我的应用',btn('page:studio',icon('plus')+'创作应用','primary'))+creations(p)+`<div class="cards">${p.apps.map(a=>card(a)).join('')}</div>`+creator()}
 function profile(){
@@ -259,7 +282,7 @@ const normalized=s=>s.normalize('NFKC').toLowerCase().replace(/[，。？！、.
 const active=()=>lessonApp||(session?(session.fix?.app||session.preview||get(session.id)):p.apps[0])
 function launch(a,trial=false){
  dialog.close();companion=false;dark=false;stopFocus()
- device=a.target||'tablet'
+ device=live?.device||a.target||'tablet'
  history.replaceState(null,'','#'+(device==='tablet'?page:device))
  begin(a,a.mode,null,trial?Math.min(3,a.goal):null,trial)
  window.scrollTo(0,0)
@@ -279,7 +302,7 @@ function begin(a,mode=a.mode,queue=null,limit=null,trial=false,fix=null){
 function next(){
  silence()
  if(session.done>=session.limit){
-  if(session.fix?.task&&session.fix.clean){session.fix.task.done=true;save()}
+  if(session.fix?.task&&session.fix.clean){session.fix.task.done=true;save();syncStudent({type:'corrected',id:session.fix.task.id})}
   session.end=true;render();return
  }
  if(session.fix){
@@ -297,7 +320,7 @@ function next(){
  const other=[...new Set(pool(a,p).map(r=>r[1]))].filter(s=>s!==row[1]).sort(()=>Math.random()-.5).slice(0,3)
  Object.assign(session,{row,answers:[...other,row[1]].sort(()=>Math.random()-.5),reveal:false,result:null,hint:false,usedHint:false})
  render()
- if(device==='tablet'&&['dict','listen'].includes(a.mode))readQuestion()
+ if(!locked&&device==='tablet'&&['dict','listen'].includes(a.mode))readQuestion()
 }
 function answer(value){
  if(!session||session.end||session.result!==null)return
@@ -315,6 +338,11 @@ function answer(value){
   const fixed=session.fix?.list[session.done-1]
   const origin=fixed?.external?{external:true,studio:fixed.studio,course:fixed.course,skill:fixed.skill}:{}
   record(p,a,session.row,ok,self?'self':a.mode,false,{...origin,at:Date.now(),device,usedHint:!!session.usedHint,partial,completedOK:session.allCorrect,activity:a.mode,subject:a.type,response})
+  if(live){
+   const row=['decimal','earth'].includes(a.deck)?pool(a,p).findIndex(r=>r[0]===session.row[0]&&r[1]===session.row[1]):-1
+   if(row>=0)syncStudent({type:'attempt',deck:a.deck,mode:a.mode,ok,hint:!!session.usedHint,row,partial,completedOK:session.allCorrect,self})
+   else p.logs.at(-1).localOnly=true
+  }
   save()
  }
  render()
@@ -342,7 +370,7 @@ function feedback(){
  return `<div class="feedback"><b class="${session.result?'good':'bad'}">${session.result?'回答正确':'再记一次'}</b>
  ${esc(session.row.slice(0,2).join(' · '))}${explain()}${btn('next',(session.done>=session.limit?'查看结果':session.step+1<session.steps.length?'下一步':'下一题')+icon('arrow-right',16),'primary')}</div>`
 }
-const exit=()=>restricted()?'':session?.fix?btn('page:book',icon('arrow-left',17)+'返回错题本','text'):session?.preview?btn('page:commons',icon('arrow-left',17)+'结束试用 · 返回共创社区','text'):btn('home',icon('arrow-left',17)+'学习首页','text')
+const exit=()=>restricted()||live&&device!=='tablet'?'':session?.fix?btn('page:book',icon('arrow-left',17)+'返回错题本','text'):session?.preview?btn('page:commons',icon('arrow-left',17)+'结束试用 · 返回共创社区','text'):btn('home',icon('arrow-left',17)+'学习首页','text')
 function study(){
  const a={...active(),mode:session.mode}
  const {row,answers,done,limit,result}=session
@@ -397,7 +425,7 @@ function watch(){
  <strong>${esc(q)}</strong>
  ${reveal||result!==null?`<div>${esc(reply)}</div>`:ib('read','volume-2','朗读')}
  ${result!==null?btn('next',result?'正确 · 继续':'待复习 · 继续','primary'):reveal?grades():btn('reveal','查看答案','primary')}`}</div></div></div>
- </div><div class="deviceInfo"><div class="date">${icon('watch')} 手表预览</div><h1>抬腕复习</h1><p>想好答案再翻卡。${session.preview?'试用不计入进度。':'自评结果计入今日进度。'}</p>${chooser()}${btn('device:tablet','在平板上继续'+icon('arrow-right',17),'text')}</div></div>`
+ </div><div class="deviceInfo"><div class="date">${icon('watch')} 手表预览</div><h1>抬腕复习</h1><p>想好答案再翻卡。${session.preview?'试用不计入进度。':'自评结果计入今日进度。'}</p>${chooser()}${live?'':btn('device:tablet','在平板上继续'+icon('arrow-right',17),'text')}</div></div>`
 }
 const reader=narrator(()=>p,toast,()=>{
  clearTimeout(speechTimer);playback=null
@@ -413,6 +441,7 @@ function safetyHold(code){
  if(!Object.hasOwn(messages,code))code='review'
  silence();stopFocus();disposeRecording()
  safetyEvent(demo?state:p,code);save()
+ if(code!=='help')syncStudent({type:'hold',category:code})
  const [title,body,idea]=messages[code]
  if(device==='bear'||device==='audio')render()
  modal(title,`<div class="safeCopy"><span>${icon('lock-keyhole',16)} 小帆 · AI 学习助手</span><p>${esc(body)}</p></div>
@@ -421,12 +450,12 @@ function safetyHold(code){
 }
 function safetyInfo(){
  modal('创作与安全',`<div class="safeCopy"><span>${icon('lock-keyhole',16)} ${bandNames[ageBand(p.grade)]} · ${onlineAI()?'本地规则与联网审核':'本地规则保护'}</span><p>我是 AI 小帆。写下想做的事就好，请用虚构的名字和地点。任何时候你都可以停下来。</p></div>
- <p>作品只能使用学习工具。送审后老师可以查看作品内容，审核通过才会出现在本机社区。遇到让你不舒服的作品，可以举报并隐藏。</p>
+ <p>作品只能使用学习工具。送审后老师可以查看作品内容，审核通过才会出现在共创社区。遇到让你不舒服的作品，可以举报并隐藏。</p>
  <small>这里是原型体验。请用虚构资料，和老师或家长一起使用。</small>
  <div class="actions">${btn('helpNow','我需要帮助','soft')}${btn('close','知道了','primary')}</div>`)
 }
 function onlineAI(){return canGenerate&&canChat(p)}
-const studio=makeStudio({person:()=>p,state,save,speak,silence,toast,online:onlineAI,hold:safetyHold})
+const studio=makeStudio({person:()=>p,state,save,speak,silence,toast,online:onlineAI,hold:safetyHold,submitShared:live?(work,project)=>live.send({type:'submit',work,project}):null})
 function readQuestion(){silence();speak([device==='watch'&&session.mode==='spell'?session.row[1]:session.row[0]])}
 function skip(delta){
  silence()
@@ -464,7 +493,7 @@ function play(intro=false,round=0){
   session.reveal=true
   if(!session.preview){
    p.listens??=[];p.listens.push({day:today(),deck:active().deck,device})
-   p.listens=p.listens.slice(-3000);save()
+   p.listens=p.listens.slice(-3000);save();if(!lesson&&['earth','decimal'].includes(active().deck))syncStudent({type:'listen',deck:active().deck})
   }
   render()
   speechTimer=setTimeout(()=>{
@@ -491,7 +520,7 @@ function focus(){
  focusEnd=Date.now()+remaining*1000
  focusInterval=setInterval(()=>{
   if(Date.now()>=focusEnd){
-   p.focus??=[];p.focus.push({day:today(),minutes:focusDuration/60});save();stopFocus();render();silence();speak([clips.finish])
+   p.focus??=[];p.focus.push({day:today(),minutes:focusDuration/60});save();syncStudent({type:'focus',minutes:focusDuration/60});stopFocus();render();silence();speak([clips.finish])
   }else if($('#clock'))$('#clock').textContent=focusClock()
  },250)
  render()
@@ -519,20 +548,22 @@ function listening(){
  ${chooser()}<div class="caption" aria-live="polite">${p.audio?.blind&&!reveal&&result===null?'听一听':esc(row[0])} <small>${reveal||result!==null?esc(row[1]):playback?'留点时间，自己试试':'准备跟读'}</small></div>
  <div class="transport">${ib('prev','skip-back','上一题')}${ib('play',toggle,label,'primary')}${ib('forward','skip-forward','下一题')}${ib('replay','rotate-ccw','重新听本题')}</div>
  ${reveal&&result===null&&!session.preview?'<div class="grades">'+btn('listenAgain','还没记住','soft')+btn('listenGot','记住了','soft')+'</div>':''}
- ${audioActions()}${btn('device:tablet','在平板上答题'+icon('arrow-right',17),'text')}</div>`}</div>`
+ ${audioActions()}${live?'':btn('device:tablet','在平板上答题'+icon('arrow-right',17),'text')}</div>`}</div>`
 }
 let lesson=null,lessonApp=null,weekOffset=0,lastSync=0,syncing=false
 function restricted(){return lesson&&lesson.mode!=='all'}
 function refreshLesson(force=false){
+ if(connectionError||isAdult()&&!visitingClass||live&&live.role!=='student')return false
  const now=Date.now()
- const own=current(schoolDay(p))
- const live=demo&&visitingClass?state.classTry:p.room?.live
+ const own=live?null:current(schoolDay(p))
+ const classroom=(live||demo&&visitingClass)?state.classTry:p.room?.live
  const stale=!!p.room&&now-lastSync>5000
- if(visitingClass&&(!live||live.until<=now))visitingClass=false
- const next=live?.until>now?{...live}:own?{...own,deadline:own.until,mode:'closed'}:null
+ if(visitingClass&&(!classroom||classroom.until<=now))visitingClass=false
+ const next=classroom?.until>now?{...classroom}:own?{...own,deadline:own.until,mode:'closed'}:null
  if(next&&(next.deadline<=now||stale)){
   next.mode='closed';next.deadline=next.until;next.revision=''
  }
+ if(live&&live.device!=='tablet'&&next)next.mode='closed'
  if(next)next.stale=stale
  const key=x=>[x?.subject,x?.mode,x?.revision,x?.deadline,x?.stale].join('|')
  if(!force&&key(next)===key(lesson))return false
@@ -540,7 +571,7 @@ function refreshLesson(force=false){
  teacher.lock()
  lessonApp=null
  silence();stopFocus();disposeRecording();club.exit();dialog.close()
- companion=false;dark=false;session=null;device='tablet';page='home'
+ companion=false;dark=false;session=null;device=live?.device||'tablet';page='home'
  history.replaceState(null,'','#home')
  if(['english','math','dict'].includes(lesson?.mode)){
   const math=lesson.mode==='math'
@@ -551,7 +582,8 @@ function refreshLesson(force=false){
   lessonApp.name='课堂 · '+lessonApp.name
   if(p.room&&p.room.progress?.id!==lesson.revision)p.room.progress={id:lesson.revision,total:0,right:0}
   begin(lessonApp,lessonApp.mode,null,5)
- }else render()
+ }else if(live&&!lesson&&device!=='tablet'&&p.apps.length)begin(p.apps[0])
+ else render()
  window.scrollTo(0,0)
  return true
 }
@@ -655,31 +687,85 @@ async function ingest(f,data){
 function deviceStart(){
  return `<section class="panel bellLock"><span>${icon(devices[device][0],32)}</span><h1>${devices[device][1]}预览</h1><p>先选一本教材，或创建自己的练习，再到这里继续学习。</p><div class="actions">${btn('device:tablet','回到平板','soft')}${btn('books','选择教材','primary')}</div></section>`
 }
-const teacher=teacherDesk({state,person:()=>p,demo,save,go,modal,dialog,toast,render,
+const teacher=teacherDesk({state,person:()=>p,demo,live,save,go,modal,dialog,toast,render,
  enter(kid,section){
   if(demo&&kid!==p)changeStudent(state.people.indexOf(kid))
   go('tablet',section)
  },
  tryLesson(){if(demo){visitingClass=true;refreshLesson(true)}},
- reset(){if(demo){localStorage.removeItem(key);location.reload()}}
+ reset(){if(demo&&!live){leavingDemo=true;localStorage.removeItem(key);location.reload()}}
 })
 const studioSlot=()=>'<div id="studio"></div>'
+const panels=portals({state,person:()=>p,demo,live,go,render,save,toast,dialog,modal})
+let locked='',connectionError=''
+const isAdult=(section=page)=>['school','parent','teacher'].includes(section)
+function lockReason(){
+ if(connectionError)return connectionError
+ if(isAdult()||!demo&&!p.family)return ''
+ const pause=blocked(state,p,live?.device||device)
+ if(pause)return pause
+ const cfg=effective(state,p)
+ if(!cfg.create&&(page==='studio'||lesson?.mode==='create'))return '创作室暂未开放'
+ if(!cfg.games&&(page==='games'||lesson?.mode==='games'))return '益智乐园暂未开放'
+ return ''
+}
+function syncStudent(action){
+ if(live?.role==='student')live.send(action).catch(e=>toast(e.message))
+}
+function updateFromHub(view,restore,action){
+ connectionError=''
+ if(view){
+  const {people,...shared}=view
+  Object.assign(state,shared)
+  if(people&&live.role==='student'){
+   // Personal decks and drafts stay in this tab. Only server-owned fields merge.
+   const next=people[0]
+   p.logs=[...next.logs,...p.logs.filter(l=>l.localOnly||l.studio||l.external)]
+   p.tasks=[...next.tasks||[],...p.tasks?.filter(t=>!t.from)||[]]
+   for(const key of ['responses','focus','listens','family','usage','ack'])p[key]=next[key]
+  }else if(people){
+   people.forEach((kid,i)=>Object.assign(state.people[i],kid))
+  }
+ }
+ if(refreshLesson())return
+ if(restore||locked!==lockReason())return render()
+ if(locked||dialog.open)return
+ if(live.role==='student'){
+  if(session||restricted()||!['home','plan','book','stats','commons','apps'].includes(page))return
+  if(!action&&root.querySelector('input:focus,textarea:focus,input:not(:placeholder-shown)[placeholder]'))return
+ }else if(!action&&root.querySelector('form:focus-within,select:focus,form[data-edited]'))return
+ render()
+}
 function render(){
  studio.cleanup()
+ locked=lockReason()
+ if(locked){
+  silence();stopFocus();disposeRecording();club.exit();dialog.close();dark=false
+  const options=connectionError?'':(!restricted()&&!live?btn('page:parent','家长端','soft')+(demo?btn('page:school','学校端','soft'):'')+btn('device:audio','耳机','soft')+btn('device:tablet','平板','soft'):'')+
+   (!restricted()&&!blocked(state,p,device)?btn('home','回到首页','primary'):'')+
+   (visitingClass?btn('exitTrial','返回教师工作台','soft'):'')
+  root.innerHTML=networkBar()+'<section class="cpLock">'+icon('lock-keyhole',32)+'<h1>'+esc(locked)+'</h1><p>学习已暂停</p><div class="tcActions">'+options+'</div></section>'
+  return
+ }
+ if(page==='school'||page==='parent'){
+  root.innerHTML=networkBar()+(page==='parent'?panels.familyView():panels.schoolView())
+  return
+ }
+
  if(!restricted()&&page==='teacher'&&device==='tablet'&&!session){
-  root.innerHTML=teacher.view()
+  root.innerHTML=networkBar()+teacher.view()
   return
  }
  if(restricted()){
   const content=lesson.mode==='closed'?lockView(p,lesson,lesson.stale):lesson.mode==='games'?club.view():lesson.mode==='create'?studioSlot():lessonApp?study():
    `<section class="panel bellLock"><h1>先选本课资料</h1><p>老师开放了${types[lessonSubject()].subject}练习。选好自己的教材和单元就可以开始。</p>${btn('books','选择教材','primary')}</section>`
-  root.innerHTML=(demo&&visitingClass?'<div class="demoStrip"><span>课堂模拟 · 学生视角</span>'+btn('exitTrial','返回教师工作台','soft')+'</div>':'')+'<main class="inLesson">'+classBanner(lesson)+content+'</main>'
+  root.innerHTML=networkBar()+(demo&&visitingClass?'<div class="demoStrip"><span>课堂模拟 · 学生视角</span>'+btn('exitTrial','返回教师工作台','soft')+'</div>':'')+'<main class="inLesson">'+classBanner(lesson)+content+'</main>'
   if($('#studio'))studio.mount()
   if($('#answer'))$('#answer').elements.word.focus({preventScroll:true})
   return
  }
- const view=device!=='tablet'&&!session&&!(device==='bear'&&companion)?deviceStart:device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,studio:studioSlot,parent:()=>roleView(p,'parent',local),schedule:()=>weekly(p,onlineAI(),weekOffset),book:()=>book(p,bookTab,bookTopic),games:club.view,commons:()=>sharedWorks(state,p)+shelfView(),library:()=>library(p,libraryTab),stats:()=>stats(p,recordFilter),plan:()=>plan(p,dayOffset),lab:()=>lab(p)}[page]
- root.innerHTML=header()+'<main>'+(lesson?classBanner(lesson):'')+view()+'</main>'
+ const view=device!=='tablet'&&!session&&!(device==='bear'&&companion)?deviceStart:device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,studio:studioSlot,schedule:()=>weekly(p,onlineAI(),weekOffset),book:()=>book(p,bookTab,bookTopic),games:club.view,commons:()=>sharedWorks(state,p)+shelfView(),library:()=>library(p,libraryTab),stats:()=>stats(p,recordFilter),plan:()=>plan(p,dayOffset),lab:()=>lab(p)}[page]
+ root.innerHTML=header()+'<main>'+(lesson?classBanner(lesson):'')+(page==='home'&&!session&&device==='tablet'?notices():'')+view()+'</main>'
  if($('#studio'))studio.mount()
  bindLab()
  if($('#topic'))$('#topic').onchange=e=>{bookTopic=e.target.value;render()}
@@ -689,6 +775,14 @@ function render(){
  if($('#answer'))$('#answer').elements.word.focus({preventScroll:true})
 }
 function go(mode,section='home'){
+ if(live){
+  if(live.role!=='student'){mode='tablet';section=live.role}
+  else{
+   mode=live.device
+   if(isAdult(section)||mode!=='tablet')section='home'
+  }
+ }
+ if(section==='school'&&!demo){location.href='?demo=1&v=campus1#school';return}
  if(restricted()){render();return}
  teacher.lock()
  if(section==='teacher')teacher.focus()
@@ -705,6 +799,9 @@ function go(mode,section='home'){
  window.scrollTo(0,0)
 }
 function route(){
+ if(live&&live.role!=='student')return go('tablet',live.role)
+ if(live&&!refreshLesson()&&!restricted())return go(live.device)
+ if(live)return
  if(refreshLesson()||restricted())return
  const hash=location.hash.slice(1)
  if(hash.startsWith('start=')){
@@ -728,7 +825,7 @@ function route(){
    return modal('同学分享的学习方法',`<p>${esc(titleOf(last))} · ${planText(last.app)}</p><small>来自链接的匿名分享。加入本机书架后可以试用和改编。</small><div class="actions">${btn('close','取消','text')}${btn('join','加入书架','primary')}</div>`)
   }catch{toast('这个方法链接不完整，请重新复制。');return}
  }
- go(Object.hasOwn(devices,hash)?hash:'tablet',Object.hasOwn(pages,hash)||['schedule','teacher','parent'].includes(hash)?hash:'home')
+ go(Object.hasOwn(devices,hash)?hash:'tablet',Object.hasOwn(pages,hash)||['schedule','teacher','parent','school'].includes(hash)?hash:'home')
 }
 function changeStudent(index){
  studio.clear()
@@ -819,6 +916,9 @@ function runCorrections(list,task){
  window.scrollTo(0,0)
 }
 function handle(action,id){
+ if(connectionError)return
+ if(live&&['profile','switch','fresh','newBlank','pair','empty'].includes(action))return
+ if(lockReason()&&!['page','device','home','exitTrial'].includes(action))return
  if(action==='exitTrial'&&demo&&visitingClass){
   visitingClass=false;refreshLesson(true);go('tablet','teacher');return
  }
@@ -926,11 +1026,13 @@ function handle(action,id){
   case 'mute':silence();break
   case 'studioEdit':if(a){studio.editLesson(a);go('tablet','studio')}break
   case 'project':case 'fork':studio.open(id,action==='fork');go('tablet','studio');break
-  case 'withdrawArt':state.artworks=state.artworks.filter(w=>w.id!==id||w.author!==p.author);studio.clear();commit();break
+  case 'withdrawArt':
+   if(live)return live.send({type:'withdraw',id}).then(()=>{studio.clear();commit()}).catch(e=>toast(e.message))
+   state.artworks=state.artworks.filter(w=>w.id!==id||w.author!==p.author);studio.clear();commit();break
   case 'guard':safetyInfo();break
   case 'helpNow':safetyHold('help');break
   case 'safeIdea':studio.example(id);go('tablet','studio');break
-  case 'reportArt':modal('举报并隐藏',`<p>提交后作品会从本机社区隐藏，等待老师复核。你不需要填写姓名。</p><form id="reportArt" data-id="${id}"><label>原因<select name="reason">${select(reasons)}</select></label><div class="actions">${btn('close','取消','text')}<button class="primary">提交举报</button></div></form>`);break
+  case 'reportArt':modal('举报并隐藏',`<p>提交后作品会从共创社区隐藏，等待老师复核。你不需要填写姓名。</p><form id="reportArt" data-id="${id}"><label>原因<select name="reason">${select(reasons)}</select></label><div class="actions">${btn('close','取消','text')}<button class="primary">提交举报</button></div></form>`);break
   case 'page':go('tablet',id);break
   case 'home':go('tablet');break
   case 'device':go(id,'continue');break
@@ -963,7 +1065,8 @@ function handle(action,id){
   case 'removeLab':p.experiments.splice(+id,1);commit();break
   case 'date':dayOffset=+id;render();break
   case 'task':case 'editTask':modal(id?'编辑任务':'添加任务',taskForm(p,dayOffset,p.tasks?.find(t=>t.id===id)));break
-  case 'toggleTask':{const t=p.tasks.find(t=>t.id===id);t.done=!t.done;commit();break}
+  case 'toggleTask':{const t=p.tasks.find(t=>t.id===id);if(live&&t.from)return syncStudent({type:'done',id,done:!t.done})
+   t.done=!t.done;commit();break}
   case 'dropTask':confirmAction('删除任务？','removeTask:'+id,'关联的应用和记录会保留。');break
   case 'removeTask':p.tasks=p.tasks.filter(t=>t.id!==id);commit();break
   case 'review':modal(esc(a.name)+' · 复习安排',reviewBody(p,a));break
@@ -977,7 +1080,7 @@ function handle(action,id){
   case 'exportCSV':download(csv(p),'SAIL-学习记录-'+today()+'.csv','text/csv;charset=utf-8');break
   case 'study':launch(a);break
   case 'alt':
-   if(['poem','cards'].includes(a.type)){device='audio';history.replaceState(null,'','#audio');begin(a)}
+   if(['poem','cards'].includes(a.type)){device=live?.device||'audio';history.replaceState(null,'','#audio');begin(a)}
    else if(a.type==='math')edit(a,a)
    else begin({...a,steps:[]},'dict')
    window.scrollTo(0,0);break
@@ -1075,9 +1178,13 @@ function handle(action,id){
 }
 document.addEventListener('change',e=>{
  const el=e.target
+ if(live&&isAdult()&&el.form)el.form.dataset.edited='1'
+ if(el.id==='cpTopic')panels.topic(el.value)
  if(page==='teacher'&&el.dataset.teacherSelect)teacher.change(el.dataset.teacherSelect,el.value)
 })
 document.addEventListener('click',e=>{
+ const port=e.target.closest('[data-port]')
+ if(port&&['parent','school'].includes(page))return panels.act(port.dataset.port,page)
  const teacherButton=e.target.closest('[data-teach]')
  if(teacherButton&&page==='teacher'&&!refreshLesson()&&!restricted())return teacher.act(teacherButton.dataset.teach)
  const button=e.target.closest('[data-act]')
@@ -1100,6 +1207,8 @@ document.addEventListener('submit',async e=>{
  e.preventDefault()
  if(refreshLesson())return
  const f=e.target, data=Object.fromEntries(new FormData(f))
+ if(lockReason())return
+ if(['parent','school'].includes(page)&&['familyPlan','familyFeedback','familyLimits','campusNews','campusRules'].includes(f.id))return panels.submit(f.id,data,page)
  if(['prompt','modify','config','generate','import','outside','bookScan','note','answer','task','labName','books','editTime','welcome','prefs','new'].includes(f.id)){
   const values=[...f.querySelectorAll('input:not([type]),input[type=text],textarea')].map(i=>i.value)
   const risk=inspect(values)
@@ -1115,6 +1224,11 @@ document.addEventListener('submit',async e=>{
  switch(f.id){
   case 'reportArt':{
    const w=state.artworks?.find(x=>x.id===f.dataset.id&&x.author!==p.author&&x.status==='approved')
+   if(w&&live){
+    try{await live.send({type:'report',id:w.id,reason:data.reason});studio.clear();commit();toast('已隐藏，等待老师复核。')}
+    catch(err){toast(err.message)}
+    return
+   }
    if(w){decide(w,'report',data.reason);studio.clear();commit();toast('已隐藏，等待老师复核。')}
    break
   }
@@ -1236,7 +1350,7 @@ window.addEventListener('hashchange',route)
 dialog.addEventListener('close',()=>{disposeRecording();document.body.append($('#toast'));if($('#voicePanel')||!session&&!playback)silence()})
 window.addEventListener('pagehide',()=>{teacher.lock();disposeRecording();silence();stopFocus()})
 document.addEventListener('keydown',e=>{
- if(page==='teacher')return
+ if(isAdult()||lockReason())return
  if(e.key==='Escape'&&!dialog.open){dark=false;silence();stopFocus();if(device!=='tablet')render()}
  if(dialog.open||e.altKey||e.ctrlKey||e.metaKey||['TEXTAREA','INPUT','SELECT'].includes(e.target.tagName))return
  if(['bear','audio'].includes(device)&&session&&!session.end){
@@ -1252,10 +1366,22 @@ document.addEventListener('keydown',e=>{
 })
 route()
 syncRoom()
-setInterval(()=>refreshLesson(),500)
+live?.start(updateFromHub,reason=>{connectionError=reason;render()})
+setInterval(()=>{
+ if(!refreshLesson()&&locked!==lockReason())render()
+},500)
+if(!live){
+ let elapsed=0
+ setInterval(()=>{
+  if(document.hidden||isAdult()||lesson?.mode==='closed'||lockReason()||!demo&&!p.family)return
+  accountTime(p,typeOfDevice(device),1)
+  if(++elapsed%10===0||lockReason())save()
+ },1000)
+ window.addEventListener('pagehide',()=>{if(elapsed%10)save()})
+}
 setInterval(()=>syncRoom(),1600)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshLesson();syncRoom()}})
-if(local&&(!demo||params.get('ai')==='1')){
+if(!live&&local&&(!demo||params.get('ai')==='1')){
  fetch('/api/status').then(r=>r.json()).then(status=>{
   canGenerate=status.enabled
   if(canGenerate)studio.refresh()
@@ -1265,4 +1391,5 @@ if(local&&(!demo||params.get('ai')==='1')){
    $('.sendNotice').textContent='创作要求会发送给 OpenAI。请勿填写个人信息。'
   }
  }).catch(()=>{})
+}
 }

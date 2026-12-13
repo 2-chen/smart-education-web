@@ -1,0 +1,83 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SAIL · 设备配对台</title><link rel="stylesheet" href="style.css">
+<style>
+main{max-width:980px}h1{display:flex;align-items:center;gap:16px;font-size:30px}h1 img{height:50px}
+section,.top,.line{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.top,.line{justify-content:space-between}
+section{align-items:stretch;gap:22px}section .panel{flex:1;min-width:290px}.line{border-top:1px solid #eee;padding:12px 0}
+#pair{text-align:center;display:grid;place-items:center;background:linear-gradient(135deg,#fff,#fcf0f6)}
+#pair img{max-width:100%;width:214px;border-radius:14px;image-rendering:pixelated}#pair a{display:block;text-decoration:none;margin:6px 0}
+#pair input{font-size:12px}form button{margin-top:24px;width:100%}#address{width:auto}
+#status{color:#8e3489} .top{margin-bottom:14px}[hidden]{display:none!important}
+</style><main><div class="top"><h1><img src="brand/marks/sail.svg" alt="">SAIL 设备配对台</h1><small>本机管理 · 虚构演示学校</small></div>
+<div class="panel"><div class="top"><b id="network">正在连接</b><div class="inline"><select id="address" aria-label="网络地址"></select><button class="soft" id="switch">开启局域网</button></div></div>
+<small>同一电脑直接打开配对链接。其他设备需连接同一可信 Wi-Fi，再开启局域网扫码。演示使用 HTTP 明文传输，只用虚构资料。切换或关闭网络会断开所有已配对设备。</small></div>
+<section><form class="panel" id="settings"><h2>添加一个角色或设备</h2><label>角色<select name="role"><option value="student">学生设备</option><option value="parent">家长</option><option value="teacher">教师</option><option value="school">学校</option></select></label>
+<label>班级<select name="group"><option value="c3">五年级三班</option><option value="c2">五年级二班</option></select></label>
+<label>绑定学生<select name="index"></select></label>
+<label>设备<select name="device"><option value="tablet">学习平板</option><option value="watch">学习手表</option><option value="audio">学习耳机</option><option value="bear">玩偶音响</option></select></label>
+<button class="primary">生成一次性配对码</button></form>
+<div class="panel" id="pair"><div><img src="art/bear.svg" alt=""><p>每台设备单独生成一个配对码。<br>同一孩子的四种设备共享进度。</p></div></div></section>
+<div class="panel"><div class="top"><h2>已配对设备</h2><button class="text" id="clear">全部断开</button></div><div id="roster"></div><small id="status" role="status"></small></div></main>
+<script type="module">
+import {deviceNames,classNames} from './campus.js'
+const $=id=>document.getElementById(id),f=$('settings'),e=f.elements
+const token=location.hash.slice(1)||sessionStorage.sailHost
+sessionStorage.sailHost=token;history.replaceState(null,'','/connect')
+const roles={parent:'家长',teacher:'教师',student:'学生',school:'学校'}
+let data
+async function request(body={}){
+ const response=await fetch('/sync',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)})
+ if(!response.ok)throw Error('配对台连接失败，请检查服务窗口。')
+ return response.json()
+}
+function controls(){
+ const role=e.role.value
+ e.group.closest('label').hidden=role==='school'
+ e.device.closest('label').hidden=role!=='student'
+ e.index.closest('label').hidden=['teacher','school'].includes(role)
+}
+function roster(){
+ $('roster').replaceChildren()
+ for(const row of data.clients){
+  const el=document.createElement('div');el.className='line'
+  const who=['parent','student'].includes(row.role)?' · '+data.groups[row.group][row.index]:''
+  const title=(row.role==='school'?'':classNames[row.group]+who+' · ')+(row.role==='student'?deviceNames[row.device]:roles[row.role])
+  el.textContent=title+(row.online?'　在线':'　离线')
+  const button=document.createElement('button');button.className='soft';button.textContent='断开'
+  button.onclick=()=>load({op:'revoke',id:row.id})
+  el.append(button);$('roster').append(el)
+ }
+ if(!data.clients.length)$('roster').textContent='等待设备加入'
+}
+function students(){e.index.replaceChildren(...data.groups[e.group.value].map((n,i)=>new Option(n,i)))}
+async function load(op){
+ try{
+  const first=!data
+  data=await request(op)
+  if(first){students();controls()}
+  if(first||op){
+   $('address').replaceChildren(...data.interfaces.map(ip=>new Option(ip)))
+   $('address').hidden=!!data.ip
+   $('network').textContent=data.ip?'已开放到 '+data.ip:'仅限本机'
+   $('switch').textContent=data.ip?'关闭局域网':'开启局域网'
+   $('switch').disabled=!data.ip&&!data.interfaces.length
+  }
+  $('status').textContent='';roster()
+ }catch(err){$('status').textContent=err.message}
+}
+e.group.onchange=students;e.role.onchange=controls
+f.onchange=()=>{$('pair').textContent='生成新的配对码即可加入。'}
+$('switch').onclick=async()=>{if(data.ip&&!confirm('关闭后会断开当前所有设备。确定继续吗？'))return;await load({op:'network',address:data.ip?'':$('address').value});$('pair').textContent='请生成新的配对码。'}
+$('clear').onclick=()=>{if(confirm('断开全部设备并废止未使用的配对码？')){load({op:'clear'});$('pair').textContent='配对码已清除。'}}
+f.onsubmit=async ev=>{
+ ev.preventDefault()
+ try{
+  const {qr,address}=await request({...Object.fromEntries(new FormData(f)),index:+e.index.value,op:'issue'})
+  $('pair').innerHTML='<div><img alt="一次性配对二维码"><a class="primary" target="_blank" rel="noopener">在本机新窗口打开</a><input readonly aria-label="配对链接"><small>5 分钟内有效，仅限一次。授权最长 4 小时。</small></div>'
+  $('pair').querySelector('img').src=qr;$('pair').querySelector('a').href=address
+  const input=$('pair').querySelector('input');input.value=address;input.onclick=()=>input.select()
+ }catch(err){$('pair').textContent=err.message}
+}
+await load()
+setInterval(()=>load(),2500)
+</script></html>

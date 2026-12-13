@@ -8,9 +8,28 @@
 
 [16 款标志提案](https://zhichao-chang.github.io/smart-education-web/brand/)可切换到实际首页预览。当前使用 D1「一笔扬帆」矢量稿。GitHub Pages 从 main 分支的 docs 目录发布。
 
+## 家校联动演示
+
+[学生](https://zhichao-chang.github.io/smart-education-web/?demo=1&v=campus1#home) · [教师](https://zhichao-chang.github.io/smart-education-web/?demo=1&v=campus1#teacher) · [家长](https://zhichao-chang.github.io/smart-education-web/?demo=1&v=campus1#parent) · [学校](https://zhichao-chang.github.io/smart-education-web/?demo=1&v=campus1#school)
+
+GitHub Pages 适合投屏展示。在同一标签页切换角色，五年级三班使用当前演示记录，二班提供独立样例。学校看班级汇总和作品审核数量。家长可以查看孩子近七天的练习情况、记录陪练反馈、设置休息时间和暂停设备。需要多台设备一起演示时，请使用下面的配对台。
+
+### 打开配对台
+
+1. 在装有 Node.js 22 或更新版本的 Mac 上双击 `tools/connect.command`，或在项目根目录运行 `node tools/connect.mjs`。保留终端窗口。无需安装依赖、配置 API 密钥或登录。
+2. 一台电脑彩排时，分别选择角色，点击「生成一次性配对码 → 在本机新窗口打开」。多台设备展示时，先连同一个可信 Wi-Fi，选择主机在该网络上的地址，点击「开启局域网」，每台设备单独扫码。如遇访客网络隔离，可切回本机多窗口演示。
+3. 选择五年级三班，家长与学生都绑定小禾。先用平板答题，再在家长的成长报告和教师的个人学情中核对。手表、耳机和玩偶音响用独立的网页模拟。平板和手表共用屏幕额度，耳机和玩偶共用听练额度。同一类设备同时使用时按一份时间计。
+4. 教师从课堂管理切换英语、数学或创作室。平板进入指定活动，其他学生设备暂停。教师可以提前下课，十分钟后课堂也会自动结束。下课后可以布置复练和任务、审核学生作品。
+5. 学校在通知中心选择全校或一个班，发送预设通知。家长在「家校消息」确认收到，学校可查看回执数量。学校与家庭的屏幕上限取较短值，任何一方暂停都会生效。
+6. 配对台可断开指定设备，或点击「全部断开」撤销所有凭据。终端按 Control+C 关闭服务并清除本次联动数据。
+
+配对链接五分钟内有效，只能使用一次。会话最长四小时。演示主机以内存保存两个虚构班级共 21 名学生的数据，按角色和班级返回结果。客户端约每秒检查一次变化，持续失联会暂停活动。主机通过 HTTP 提供服务，请只在可信网络中使用虚构资料。关闭局域网会断开所有会话。
+
+联动范围包括演示班英语和数学作答、复练、课后任务、听练与陪学记录、送审作品、保护分类计数、通知和设备规则。自建题库、未送审草稿与笔记只在当前页面内使用。配对台使用本地创作规则，和原有的联网创作服务、课表授权工具分开运行。二维码由随包附带的 qrcode-generator 2.0.4 在主机生成，许可证见 `tools/vendor/LICENSE-qrcode`。
+
 ## 三分钟演示
 
-[打开教师工作台和虚构演示班](https://zhichao-chang.github.io/smart-education-web/?demo=1&v=guard1#teacher) · [直接进入学生创作室](https://zhichao-chang.github.io/smart-education-web/?demo=1&v=guard1#studio)
+[打开教师工作台和虚构演示班](https://zhichao-chang.github.io/smart-education-web/?demo=1&v=campus1#teacher) · [直接进入学生创作室](https://zhichao-chang.github.io/smart-education-web/?demo=1&v=campus1#studio)
 
 在 Mac 上也可以双击 `tools/demo.command` 离线展示。需安装 Node.js，无需安装 npm 依赖或配置密钥。演示服务器只提供静态页面，每次启动使用一个新的本机端口。保留终端窗口，始终在同一标签页操作。双击 `tools/demo-card.html` 打开演示手卡。
 

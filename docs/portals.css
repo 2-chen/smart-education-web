@@ -1,0 +1,80 @@
+.fmHead,.fmHead>div,.fmNav,.familyHero,.schoolHero,.cpToggle,.cpOrbit,.cpOrbit>div,.networkBar,.portalLinks,.cpNotice{display:flex;align-items:center}
+.familyShell{width:min(1040px,94%);margin:auto;padding:5px 0 60px}
+.fmHead,.familyHero,.schoolHero,.networkBar,.cpNotice{justify-content:space-between}
+.fmHead>div{gap:12px}.fmHead .tcBrand{padding:19px 0}
+.familyShell .tcBrand span{display:block}
+.fmNav{padding:6px;border-radius:17px;gap:6px;background:#fffc;border:1px solid #f0e7f0}
+.fmNav button{min-height:44px;flex:1;white-space:nowrap;font-size:15px;color:#695873}
+.fmNav .current{color:#fff;background:linear-gradient(112deg,#a43a84,#783589)}
+.fmNav em{padding:0 6px;background:#ee548d;color:white;border-radius:10px;font-size:12px;font-style:normal}
+.fmBody{display:grid;gap:20px;grid-template-columns:minmax(0,1fr);padding-top:23px}
+.fmBody h1{font-size:25px}
+.familyHero,.schoolHero{background:radial-gradient(ellipse at 90% 110%,#eedcff,transparent 58%),linear-gradient(122deg,#fff0f4,#fae7f7);border:1px solid #fff9;border-radius:24px;padding:24px 40px;position:relative;overflow:hidden}
+.familyHero img{width:182px;height:172px;object-fit:contain;filter:drop-shadow(0 10px 14px #8f577226)}
+.familyHero h2,.schoolHero h2{font-size:28px;letter-spacing:-.02em;color:#492334;margin:6px 0}
+.familyHero p,.schoolHero p{margin:2px 0 15px}
+.familyHero .primary,.schoolHero .primary{font-size:13px}
+.cpColumns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.cpColumns>div{display:grid;gap:20px;min-width:0}
+.cpColumns .fields{gap:12px}
+.cpColumns select,.cpColumns input{min-width:0;font-size:14px}
+.cpColumns label{margin:12px 0 0}
+.cpColumns .primary{margin-top:20px}
+.cpColumns .fields+small{display:block;margin:14px 0}
+.cpToggle{gap:10px;font-size:14px}
+.cpToggle input{width:18px;height:18px;margin:0}
+.cpFeedback .row{padding-block:10px}
+.cpFeedback p{margin:6px 0}
+.cpFeedback form{border-top:1px solid var(--line);margin-top:12px}
+.schoolHero{background:linear-gradient(113deg,#47225f 0,#803482 60%,#b34488);border:0;color:white}
+.schoolHero h2{color:white}.schoolHero small,.schoolHero p{color:#f6ddeb}
+.schoolHero .primary{background:white;color:#843577}
+.cpOrbit{flex:none;justify-content:center;width:148px;height:148px;border-radius:50%;background:conic-gradient(#ffd0e9 var(--turn),#fff3 0);box-shadow:0 0 0 16px #ffffff09,0 0 0 42px #ffffff06;margin-right:25px}
+.cpOrbit>div{justify-content:center;flex-direction:column;width:128px;height:128px;border-radius:50%;background:#9b4088}
+.cpOrbit strong{font:650 32px system-ui}
+.cpQuote{padding:20px;background:#fbf6fc;border-radius:12px}
+.networkBar{gap:10px;color:#793471;background:#f6e9fb;padding:8px 4%;font-size:13px}
+.networkBar small{color:inherit}
+.networkBar.pending{color:#984e20;background:#fff0e4}
+.portalLinks{gap:6px;flex-wrap:wrap}
+.portalLinks .text{font-size:13px;min-height:32px}
+.cpNotice{background:white;border:1px solid #f0dfec;padding:15px 20px;gap:12px;margin-bottom:18px;border-radius:15px}
+.cpNotice div{flex:1;display:grid;gap:4px}
+.cpNotice svg{color:var(--accent)}
+.cpLock{width:min(540px,92%);margin:11vh auto;background:white;border-radius:26px;padding:42px 24px;text-align:center}
+.cpLock h1{font-size:24px;margin-top:16px}
+.cpLock .tcActions{justify-content:center}
+.cpLock>svg{color:var(--accent)}
+@media(max-width:760px){
+ .familyShell{width:calc(100% - 28px);padding-bottom:100px}.fmBody{gap:14px;padding-top:6px}
+ .fmNav{position:fixed;bottom:0;left:0;right:0;z-index:9;border-radius:17px 17px 0 0;gap:0;background:#fff;box-shadow:0 -5px 25px #4310400a;padding:6px 4px max(8px,env(safe-area-inset-bottom))}
+ .fmNav button{flex-direction:column;font-size:12px;gap:4px;padding:6px 0;min-width:0;position:relative}
+ .fmNav em{position:absolute;top:2px;right:3px}
+ .fmHead>div{gap:6px}.fmHead .tcBrand{padding:11px 0}.fmHead .tcBrand span{font-size:12px}
+ .fmHead .text{font-size:12px;padding:0 4px}
+ .fmBody h1{font-size:20px}
+ .familyHero,.schoolHero{padding:18px;border-radius:20px}
+ .familyHero img{width:31%;height:auto;flex:none}
+ .familyHero h2,.schoolHero h2{font-size:20px}
+ .familyHero p,.schoolHero p{font-size:13px;line-height:1.6}
+ .familyHero .primary,.schoolHero .primary{padding:0 12px;min-height:36px}
+ .cpColumns,.cpColumns>div{grid-template-columns:minmax(0,1fr);gap:14px}
+ .cpOrbit{margin-right:0;width:82px;height:82px;box-shadow:0 0 0 11px #fff1}
+ .cpOrbit>div{width:70px;height:70px}.cpOrbit strong{font-size:18px}.cpOrbit small{font-size:11px}
+ .portalLinks{gap:1px}.portalLinks .text{padding:2px 5px;font-size:12px}
+ .demoStrip{gap:5px;font-size:11px;flex-wrap:wrap}
+ .networkBar,.networkBar small{font-size:11px}
+ .roleNav{flex-wrap:wrap}
+ .cpNotice{flex-wrap:wrap;padding:13px}
+}
+.tcExit:empty{display:none}
+.tcTable td small{display:block}
+@media(max-width:800px){
+ .tcExit{flex-wrap:wrap;justify-content:flex-end}
+ .tcRail{grid-template-columns:auto minmax(0,1fr)}
+ .tcNav{min-width:0}
+}
+@media(max-width:550px){
+ .tcExit{max-width:206px;justify-self:end}
+ .tcExit button{min-height:26px}
+}
