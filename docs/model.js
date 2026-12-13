@@ -1,3 +1,4 @@
+import {classify,pipeline} from './compose.js'
 export const types = {
   words: { subject:'英语', icon:'languages', name:'每日单词', modes:{meaning:'看词选义', spell:'中文拼写', listen:'听音辨义', dict:'单词听写'}, unit:'词' },
   poem: { subject:'语文', icon:'scroll-text', name:'古诗接龙', modes:{line:'接下一句', recall:'填空背诵'}, unit:'句' },
@@ -93,7 +94,7 @@ export function pool(app,profile){
 }
 export function makeApp(type,overrides={}){
  const deck={cards:'geo',words:'campus',poem:'tang',math:'numbers'}[type]
- return {id:Math.random().toString(36).slice(2),type,deck,name:types[type].name,mode:Object.keys(types[type].modes)[0],goal:10,adaptive:true,period:'any',interval:2,style:'standard',order:'normal',...overrides}
+ return {id:Math.random().toString(36).slice(2),type,deck,name:types[type].name,mode:Object.keys(types[type].modes)[0],goal:10,steps:[],adaptive:true,period:'any',interval:2,style:'standard',order:'normal',...overrides}
 }
 export function seed(other=false){
  const a=makeApp('words',{id:'voc',goal:other?12:20,...(other?{name:'自然听力',deck:'nature',mode:'listen'}:{})})
@@ -109,14 +110,14 @@ export function record(p,a,row,ok,mode,sample=false,detail={}){
  p.logs.push({day:today(),id:a.id,deck:a.deck,row,ok,mode,sample,name:a.name,...detail})
 }
 export const logs=(p,a)=>p.logs.filter(l=>l.id===a.id&&l.deck===a.deck)
-export const count=(p,a)=>logs(p,a).filter(l=>l.day===today()).length
+export const count=(p,a)=>logs(p,a).filter(l=>l.day===today()&&!l.partial).length
 export function mistakes(p,a){
  const m=new Map()
- for(const l of logs(p,a)) l.ok?m.delete(l.row[0]):m.set(l.row[0],l.row)
+ for(const l of logs(p,a).filter(l=>!l.partial)) (l.completedOK??l.ok)?m.delete(l.row[0]):m.set(l.row[0],l.row)
  return [...m.values()]
 }
 export function nextRow(p,a){
- const list=pool(a,p), history=logs(p,a)
+ const list=pool(a,p), history=logs(p,a).filter(l=>!l.partial)
  const recent=history.slice(-(a.interval||2))
  const due=mistakes(p,a).find(r=>list.some(x=>x[0]===r[0])&&!recent.some(l=>l.day===today()&&l.row[0]===r[0]))
  if(a.adaptive&&due)return due
@@ -137,9 +138,9 @@ export function reviewSchedule(p,a){
  const items=new Map(),allowed=new Set(pool(a,p).map(r=>r[0]))
  for(const log of logs(p,a)){
   const q=log.row[0]
-  if(!allowed.has(q))continue
+  if(log.partial||!allowed.has(q))continue
   const item=items.get(q)||{row:log.row,streak:0,errors:0}
-  if(log.ok){
+  if(log.completedOK??log.ok){
    if(item.day!==log.day||item.streak===0)item.streak++
   }else{item.streak=0;item.errors++}
   item.day=log.day
@@ -158,7 +159,8 @@ function number(str){
 }
 export function parse(text,base){
  const s=text.trim().replaceAll('两','二').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248))
- let t=/卡片|闪卡|问答卡|记忆卡|地理/.test(s)?'cards':/单词|英文|英语|拼写|听写|自然|天气|校园|词汇|背词|听力|听音|日常表达/.test(s)?'words':/古诗|诗词|唐诗|接龙|背诵|诗句/.test(s)?'poem':/口算|数学|[加减乘除]法|九九/.test(s)?'math':base?.type
+ const inferred=classify(s)
+ let t=/卡片|闪卡|问答卡|记忆卡|地理/.test(s)?'cards':/单词|英文|英语|拼写|听写|自然|天气|校园|词汇|背词|听力|听音|日常表达/.test(s)?'words':/古诗|诗词|唐诗|接龙|背诵|诗句/.test(s)?'poem':/口算|数学|[加减乘除]法|九九/.test(s)?'math':base?.type||inferred?.type
  if(!t || (base&&base.type!==t))return null
  const app=base?{...base}:makeApp(t)
  let changed=false
@@ -166,8 +168,9 @@ export function parse(text,base){
  const match=quantity.match(/(?:每天|每日|一天|每次|题量|改为|改成|每组|一天练)\D{0,8}?([零一二三四五六七八九十\d]+)\s*(?:个|道|题|首|句|词|次|张|组|$)/)||quantity.match(/([零一二三四五六七八九十\d]+)\s*(?:个|道|题|首|句|词|次|张|组)/)
  if(match){app.goal=Math.max(1,Math.min(50,number(match[1])||1));changed=true}
  const modes={cards:[['flip',/翻卡|自测/],['pick',/选择/],['write',/填写|默写|填空/]],words:[['dict',/听写|听音拼写/],['spell',/拼写|拼读/],['listen',/听力|听音|听单词/],['meaning',/选义|选择|词义|认词/]],poem:[['recall',/填空|默写/],['line',/接龙|接句|下句|下一句/]],math:[['times',/乘|九九/],['plus',/加法/],['minus',/减法/],['divide',/除法/]]}
- const mode=modes[t].find(([,re])=>re.test(s))?.[0]
- if(mode){app.mode=mode;changed=true}
+ const steps=pipeline(s,t)
+ const mode=steps[0]||modes[t].find(([,re])=>re.test(s))?.[0]||(!base&&inferred?.type===t?inferred.mode:null)
+ if(mode){app.steps=steps;app.mode=mode;changed=true}
  if(t==='words'&&/天气|自然|校园/.test(s)){app.deck=/天气|自然/.test(s)?'nature':'campus';changed=true}
  if(t==='words'&&/日常|生活用语/.test(s)){app.deck='daily';changed=true}
  const options=[

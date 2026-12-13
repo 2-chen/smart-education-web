@@ -1,6 +1,8 @@
+import {lab,bindLab,preset,resetLab,compareGraph,fromPrompt,experiment} from './lab.js'
+import {stepsOf} from './compose.js'
 import {plan,stats,reviewBody,taskForm,csv,due,advice,when} from './planner.js'
 import {download} from './ui.js'
-let dayOffset=0,recordFilter='all'
+let flow=[],dayOffset=0,recordFilter='all'
 import {library,filterRows,showImport,inspectBody} from './library.js'
 import {extract} from './importer.js'
 let libraryTab='decks',editDeckID=null,inspectID=null
@@ -19,8 +21,8 @@ save()
 const get=id=>p.apps.find(a=>a.id===id)
 const deck=a=>decks[a.deck]||p.decks[a.deck]
 const devices={tablet:['tablet','平板'],watch:['watch','手表'],audio:['headphones','耳机'],bear:['paw-print','玩偶音响']}
-const pages={home:'学习首页',apps:'我的应用',library:'知识库',plan:'学习计划',stats:'学习记录'}
-const modeName=a=>types[a.type].modes[a.mode]
+const pages={home:'学习首页',apps:'我的应用',library:'知识库',lab:'实验室',plan:'学习计划',stats:'学习记录'}
+const modeName=a=>stepsOf(a).length>1?stepsOf(a).length+' 步练习':types[a.type].modes[a.mode]
 const deckList=t=>Object.fromEntries(Object.entries({...decks,...p.decks}).filter(([,d])=>d.type===t).map(([k,d])=>[k,d.name]))
 function modal(title,body){
  document.body.append($('#toast'))
@@ -55,12 +57,12 @@ function card(a){
  ${btn('edit:'+a.id,icon('sliders-horizontal',17)+'定制应用')}
  </div></article>`
 }
-const prompts=['每天听写 10 个自然类单词','古诗填空，每天 5 句','每天练 15 道乘法口算']
+const prompts=['每天听写 10 个自然类单词','古诗填空，每天 5 句','每天练 15 道乘法口算','做一个二次函数实验']
 function creator(){
  return `<section class="creator">
  <div class="title"><h2>${icon('sparkles',23)} AI 创作台</h2>${btn('manual',icon('settings-2',17)+'手动创建','text')}</div>
  <form id="prompt"><input aria-label="描述想要的学习应用" placeholder="想做一个怎样的学习应用？比如，每天听写 10 个单词，优先复习错词" maxlength="180" required><button class="primary send" aria-label="生成应用">${icon('arrow-up',22)}</button></form>
- <div class="examples"><span>试试这些</span>${prompts.map((s,i)=>btn('prompt:'+i,icon(['spell-check','scroll-text','calculator'][i],15)+s)).join('')}</div>
+ <div class="examples"><span>试试这些</span>${prompts.map((s,i)=>btn('prompt:'+i,icon(['spell-check','scroll-text','calculator','chart-spline'][i],15)+s)).join('')}</div>
  </section>`
 }
 function shortcuts(){
@@ -86,7 +88,7 @@ function profile(){
  <div class="actions">${btn('clear','清空练习记录','danger')}<button class="primary">保存设置</button></div></form>`)
 }
 function edit(a,old=null,detail=''){
- draft={...a};original=old
+ draft={...a};original=old;flow=stepsOf(a).slice()
  const t=types[a.type]
  modal(old?'定制应用':'创建学习应用',`
  ${detail?`<p class="note">${esc(detail)}</p>`:''}
@@ -97,6 +99,7 @@ function edit(a,old=null,detail=''){
  <label>学习资料<select name="deck">${select(deckList(a.type),a.deck)}</select></label>
  <div class="fields"><label>练习方式<select name="mode">${select(t.modes,a.mode)}</select></label>
  <label>每天练几${t.unit}<input type="number" name="goal" min="1" max="50" required value="${a.goal}"></label></div>
+ ${a.type!=='math'?'<div id="flow"></div>':''}
  <label class="checkbox"><input type="checkbox" name="adaptive" ${a.adaptive?'checked':''}>优先复习错题</label>
  <details class="rules" ${a.style&&a.style!=='standard'||a.period&&a.period!=='any'||a.order&&a.order!=='normal'?'open':''}><summary>学习时段、复习规则和显示方式</summary>
  <div class="fields"><label>学习时段<select name="period">${select(periods,a.period)}</select></label>
@@ -107,18 +110,39 @@ function edit(a,old=null,detail=''){
  <div class="actions">${old?`${btn('delete:'+a.id,'删除','danger')}${btn('duplicate:'+a.id,'复制','text')}${old.previous?btn('undo:'+a.id,'恢复上一版','text'):''}${btn('pin:'+a.id,'置顶','text')}`:''}
  <button class="primary">${old?'保存修改':'添加到首页'}</button></div>
  </form>`)
- $('#config').oninput=showPreview;showPreview()
+ const form=$('#config')
+ form.elements.mode.onchange=()=>{
+  flow=[form.elements.mode.value,...flow.slice(1).filter(m=>m!==form.elements.mode.value)]
+  showPreview()
+ }
+ form.oninput=showPreview;showPreview()
 }
 function config(){
  const data=Object.fromEntries(new FormData($('#config')))
- return {...draft,...data,name:data.name.trim(),interval:+data.interval,goal:+data.goal,adaptive:!!data.adaptive}
+ return {...draft,...data,steps:flow.length>1?flow.slice():[],name:data.name.trim(),interval:+data.interval,goal:+data.goal,adaptive:!!data.adaptive}
 }
 function showPreview(){
  const a=config(),row=pool(a,p)[0]
- $('.preview').innerHTML=`<small>题目预览 · ${modeName(a)}</small><b>${esc(question(a,row))}</b><span>答案　${esc(solution(a,row))}</span>`
+ if($('#flow')){
+  const modes=types[a.type].modes
+  const spare=Object.entries(modes).filter(([m])=>!flow.includes(m))
+  $('#flow').innerHTML=`<div class="steps">${flow.map((m,i)=>btn('removeStep:'+i,(i+1)+' · '+modes[m]+(flow.length>1?icon('x',13):''),'step',flow.length===1?'disabled':'')).join('')}</div>
+  ${spare.length?`<div class="moreSteps"><small>接着练</small>${spare.map(([m,v])=>btn('addStep:'+m,'＋'+v,'text')).join('')}</div>`:''}`
+ }
+ $('.preview').innerHTML=`<small>题目预览 · ${stepsOf(a).map(m=>types[a.type].modes[m]).join(" → ")}</small><b>${esc(question(a,row))}</b><span>答案　${esc(solution(a,row))}</span>`
 }
 function promptToApp(s,base){
- const a=parse(s,base)
+ if(!base&&fromPrompt(s)){go('tablet','lab');return}
+ let a=parse(s,base)
+ const named=Object.entries(p.decks).find(([,d])=>s.includes(d.name))
+ if(named){
+  const [key,d]=named
+  if(!base||base.type===d.type){
+   const newApp=base||makeApp(d.type,{name:d.name.slice(0,12)+'练习'})
+   a=parse(s.replace(d.name,''),newApp)||newApp
+   a.deck=key
+  }
+ }
  if(!a){toast(base?'试试修改题量、题型或错题顺序':'目前可创建单词、古诗、闪卡或口算练习，请写明其中一类。');return}
  edit(a,base?original:null,'本地规则预览 · '+deck(a).name+' · '+modeName(a)+' · 每天 '+a.goal+' '+types[a.type].unit)
 }
@@ -133,14 +157,20 @@ const normalized=s=>s.normalize('NFKC').toLowerCase().replace(/[，。？！、.
 const active=()=>session?get(session.id):p.apps[0]
 function begin(a,mode=a.mode,queue=null,limit=null){
  silence()
- session={id:a.id,mode,queue,done:0,right:0,limit:limit||queue?.length||Math.max(1,a.goal-(count(p,a)%a.goal))}
+ const steps=mode===a.mode&&device==='tablet'?stepsOf(a):[mode]
+ const groups=limit||queue?.length||Math.max(1,a.goal-(count(p,a)%a.goal))
+ session={id:a.id,mode,steps,queue,done:0,right:0,limit:groups*steps.length}
+
  next()
 }
 function next(){
  silence()
- const a={...active(),mode:session.mode}
  if(session.done>=session.limit){session.end=true;render();return}
- const row=session.queue?.[session.done]||nextRow(p,a)
+ const step=session.done%session.steps.length
+ session.mode=session.steps[step];session.step=step
+ if(!step)session.allCorrect=true
+ const a={...active(),mode:session.mode}
+ const row=step?session.row:session.queue?.[Math.floor(session.done/session.steps.length)]||nextRow(p,a)
  const other=[...new Set(pool(a,p).map(r=>r[1]))].filter(s=>s!==row[1]).sort(()=>Math.random()-.5).slice(0,3)
  Object.assign(session,{row,answers:[...other,row[1]].sort(()=>Math.random()-.5),reveal:false,result:null,hint:false})
  render()
@@ -152,8 +182,8 @@ function answer(value){
  const a={...active(),mode:session.mode}
  const self=typeof value==='boolean'
  const ok=self?value:normalized(value)===normalized(solution(a,session.row))
- session.result=ok;session.done++;session.right+=Number(ok)
- record(p,a,session.row,ok,self?'self':a.mode,false,{at:Date.now(),device,usedHint:!!session.hint});save();render()
+ session.result=ok;session.allCorrect&&=ok;session.done++;session.right+=Number(ok)
+ record(p,a,session.row,ok,self?'self':a.mode,false,{at:Date.now(),device,usedHint:!!session.hint,partial:session.step<session.steps.length-1,completedOK:session.allCorrect});save();render()
 }
 function finish(){
  return `<div class="finish">${icon('circle-check',44)}<h2>本组练习完成</h2><p>共 ${session.done} 题，答对 ${session.right} 题</p>${btn('restart','再练一组','primary')}${btn('home','回到首页','text')}</div>`
@@ -167,12 +197,12 @@ function explain(){
   const [x,op,y]=row[0].split(' '),z=row[1]
   tip='验算　'+({'+':z+' − '+y+' = '+x,'−':z+' + '+y+' = '+x,'×':z+' ÷ '+y+' = '+x,'÷':z+' × '+y+' = '+x}[op])
  }else if(a.type==='words'&&!tip)tip=row[0].split('').join(' · ')
- const item=reviewSchedule(p,{...a,mode:session.mode}).find(i=>i.row[0]===row[0])
- return (tip?`<small>${esc(tip)}</small>`:'')+(item&&session.result?`<small>安排在${when(item.due)}复习</small>`:'')
+ const item=session.step===session.steps.length-1&&reviewSchedule(p,{...a,mode:session.mode}).find(i=>i.row[0]===row[0])
+ return (tip?`<small>${esc(tip)}</small>`:'')+(item&&session.result&&session.allCorrect?`<small>安排在${when(item.due)}复习</small>`:'')
 }
 function feedback(){
- return `<div class="feedback"><b class="${session.result?'good':'bad'}">${session.result?'回答正确':'已加入复习'}</b>
- ${esc(session.row.slice(0,2).join(' · '))}${explain()}${btn('next',(session.done>=session.limit?'查看结果':'下一题')+icon('arrow-right',16),'primary')}</div>`
+ return `<div class="feedback"><b class="${session.result?'good':'bad'}">${session.result?'回答正确':'再记一次'}</b>
+ ${esc(session.row.slice(0,2).join(' · '))}${explain()}${btn('next',(session.done>=session.limit?'查看结果':session.step+1<session.steps.length?'下一步':'下一题')+icon('arrow-right',16),'primary')}</div>`
 }
 const exit=()=>btn('home',icon('arrow-left',17)+'学习首页','text')
 function study(){
@@ -184,6 +214,7 @@ function study(){
  ${session.end?finish():`
  <div class="title"><b>${esc(a.name)} · ${modeName(a)}</b><span>${Math.min(done+Number(result===null),limit)} / ${limit}</span></div>
  <div class="track"><span style="width:${done/limit*100}%"></span></div>
+ ${session.steps.length>1?`<div class="flowPreview">${session.steps.map((m,i)=>`<span class="${i===session.step?'active':''}">${i+1}. ${types[a.type].modes[m]}</span>`).join('')}</div>`:''}
  <div class="itemTools">${btn('star',icon('star',17)+(isStar()?'已收藏':'收藏'),isStar()?'text chosen':'text')}${btn('note',icon('notebook-pen',16)+(getNote()?'查看笔记':'记笔记'),'text')}${result===null&&a.mode!=='flip'?btn('hint',icon('lightbulb',16)+'提示','text'):''}</div>
  <div class="question"><small>${esc(a.type==='poem'&&row[2]||deck(a).name)}</small><h1>${esc(question(a,row))}</h1>
  ${session.hint&&result===null?`<div class="hint">${esc(hintFor(a,row))}</div>`:''}
@@ -255,6 +286,7 @@ function readQuestion(){silence();speak([session.row[0]])}
 function skip(delta){
  silence()
  if(session.result!==null){next();return}
+ if(session.step>0||session.queue){toast('当前在专项练习中，请先完成本题');return}
  const a={...active(),mode:session.mode},rows=session.queue||pool(a,p)
  const i=rows.findIndex(r=>r[0]===session.row[0])
  session.row=rows[(i+delta+rows.length)%rows.length]
@@ -274,7 +306,7 @@ function play(intro=false,round=0){
   session.reveal=true;render()
   speechTimer=setTimeout(()=>{
    playback=false
-   if(round>=4||session.queue||round+1>=pool({...active(),mode:session.mode},p).length){render();toast('跟读结束，可以回到平板做题。');return}
+   if(round>=4||session.queue||session.step>0||round+1>=pool({...active(),mode:session.mode},p).length){render();toast('跟读结束，可以回到平板做题。');return}
    skip(1);play(false,round+1)
   },1800)
  })
@@ -324,8 +356,9 @@ function listening(){
  ${btn('device:tablet','在平板上答题'+icon('arrow-right',17),'text')}</div>`}</div>`
 }
 function render(){
- const view=device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,library:()=>library(p,libraryTab),stats:()=>stats(p,recordFilter),plan:()=>plan(p,dayOffset)}[page]
+ const view=device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,library:()=>library(p,libraryTab),stats:()=>stats(p,recordFilter),plan:()=>plan(p,dayOffset),lab:()=>lab(p)}[page]
  root.innerHTML=header()+'<main>'+view()+'</main>'
+ bindLab()
  if($('#filter'))$('#filter').onchange=e=>{recordFilter=e.target.value;render()}
  if($('#choose'))$('#choose').onchange=e=>begin(get(e.target.value))
  if($('#answer'))$('#answer').elements.word.focus({preventScroll:true})
@@ -345,7 +378,7 @@ function route(){
  go(Object.hasOwn(devices,hash)?hash:'tablet',Object.hasOwn(pages,hash)?hash:'home')
 }
 function changeStudent(index){
- libraryTab='decks';dayOffset=0;recordFilter='all';editDeckID=null;inspectID=null
+ resetLab();libraryTab='decks';dayOffset=0;recordFilter='all';editDeckID=null;inspectID=null
  stopFocus();companion=false;focusDuration=remaining=300;state.index=index;p=state.people[index];session=null;save();go('tablet')
 }
 function confirmAction(title,action,desc){
@@ -364,6 +397,16 @@ function handle(action,id){
   case 'clear':confirmAction('清空当前学生的练习记录？','empty','清空后，进度和错题会一起重置。应用及词表会保留。');break
   case 'empty':p.logs=[];p.focus=[];save();go('tablet');break
   case 'close':dialog.close();break
+  case 'lab':resetLab(id);render();break
+  case 'compare':compareGraph();render();break
+  case 'preset':preset(+id);render();break
+  case 'saveLab':{
+   const current=experiment()
+   modal('保存实验',`<form id="labName"><label>实验名称<input name="name" maxlength="36" value="${esc(current.name)}" required></label><div class="actions"><button class="primary">保存到我的实验</button></div></form>`);break
+  }
+  case 'loadLab':{const e=p.experiments[id];resetLab(e.kind,e.params);render();window.scrollTo(0,0);break}
+  case 'dropLab':confirmAction('删除这次实验？','removeLab:'+id,'保存的参数会一并移除。');break
+  case 'removeLab':p.experiments.splice(+id,1);commit();break
   case 'date':dayOffset=+id;render();break
   case 'task':case 'editTask':modal(id?'编辑任务':'添加任务',taskForm(p,dayOffset,p.tasks?.find(t=>t.id===id)));break
   case 'toggleTask':{const t=p.tasks.find(t=>t.id===id);t.done=!t.done;commit();break}
@@ -382,11 +425,13 @@ function handle(action,id){
   case 'alt':
    if(['poem','cards'].includes(a.type)){device='audio';history.replaceState(null,'','#audio');begin(a)}
    else if(a.type==='math')edit(a,a)
-   else begin(a,'dict')
+   else begin({...a,steps:[]},'dict')
    window.scrollTo(0,0);break
   case 'edit':edit(a,a);break
   case 'manual':edit(makeApp('words'));break
   case 'type':edit(makeApp(id));break
+  case 'addStep':flow.push(id);showPreview();break
+  case 'removeStep':if(flow.length>1){flow.splice(+id,1);$('#config').elements.mode.value=flow[0];showPreview()}break
   case 'prompt':$('#prompt input').value=prompts[id];promptToApp(prompts[id]);break
   case 'delete':
    if(p.apps.length===1)return toast('请至少保留一个应用')
@@ -443,7 +488,7 @@ function handle(action,id){
   case 'yes':answer(true);break
   case 'no':answer(false);break
   case 'next':next();break
-  case 'restart':begin(active(),session.mode);break
+  case 'restart':begin(active(),session.steps[0]);break
   case 'read':readQuestion();break
   case 'reveal':session.reveal=true;render();break
   case 'play':if(session.end)begin(active());play(true);break
@@ -472,6 +517,7 @@ document.addEventListener('submit',e=>{
    p.notes??={};p.notes[currentItem()]={...itemData(),text:data.text.trim()};save();dialog.close()
    $('[data-act="note"]').innerHTML=icon('notebook-pen',16)+'查看笔记';toast('已保存到知识库');break
   }
+  case 'labName':p.experiments??=[];p.experiments.unshift({...experiment(),name:data.name.trim()});commit();toast('已保存到下方的「我的实验」');break
   case 'task':{
    p.tasks??=[]
    const current=p.tasks.find(t=>t.id===f.dataset.id)

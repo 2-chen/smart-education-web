@@ -40,3 +40,12 @@ test('各学生和应用的进度独立，间隔两题后优先重练',()=>{
  assert.equal(count(other,other.apps[0]),3)
  assert.equal(count(p,p.apps[1]),0)
 })
+test('根据自然语言安排多步练习',()=>{
+ const a=parse('每天 5 个单词，先认词，再拼写，最后听写')
+ assert.deepEqual(a.steps,['meaning','spell','dict'])
+ assert.equal(a.mode,'meaning')
+ assert.equal(parse('改成听写',a).steps.length,0)
+ assert.equal(parse('每天20个',a).steps.length,3)
+ assert.equal(parse('古诗填空，每天一句').goal,1)
+ assert.equal(parse('练习心算').type,'math')
+})
