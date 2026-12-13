@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 368">
+<defs>
+<radialGradient id="fur" cx=".38" cy=".25" r=".8"><stop stop-color="#ffe8bd"/><stop offset=".72" stop-color="#f2c58e"/><stop offset="1" stop-color="#dc9e67"/></radialGradient>
+<radialGradient id="chest" cx=".4" cy=".25" r=".8"><stop stop-color="#fffbed"/><stop offset="1" stop-color="#ffe3b7"/></radialGradient>
+<linearGradient id="scarf" x2=".1" y2="1"><stop stop-color="#58bb9d"/><stop offset="1" stop-color="#1c8878"/></linearGradient>
+<g id="ear"><circle r="44" fill="url(#fur)"/><circle r="28" fill="#dc9669"/><circle cy="4" r="24" fill="#f4b88f"/></g>
+<g id="foot"><ellipse rx="50" ry="54" fill="url(#fur)"/><ellipse rx="33" ry="37" fill="url(#chest)"/><ellipse cy="8" rx="17" ry="14" fill="#efb788"/><g fill="#efb788"><circle cx="-15" cy="-11" r="5"/><circle cy="-18" r="6"/><circle cx="15" cy="-11" r="5"/></g></g>
+<g id="eye"><ellipse rx="10" ry="13" fill="#422f26"/><circle cx="-3" cy="-5" r="3.5" fill="white"/></g>
+</defs>
+<ellipse cx="180" cy="339" rx="145" ry="16" fill="#bd9260" opacity=".16"/>
+<g fill="url(#fur)">
+<use href="#ear" x="95" y="68"/><use href="#ear" x="265" y="68"/>
+<ellipse transform="translate(85 232) rotate(32)" rx="39" ry="68"/>
+<ellipse transform="translate(275 232) rotate(-32)" rx="39" ry="68"/>
+<ellipse cx="180" cy="246" rx="102" ry="99"/>
+<ellipse cx="180" cy="273" rx="73" ry="68" fill="url(#chest)"/>
+<use href="#foot" transform="translate(87 297) rotate(-18)"/><use href="#foot" transform="translate(273 297) rotate(18)"/>
+<path d="M105 158q-19 18-9 37 14 28 84 28t84-28q10-19-9-37" fill="url(#scarf)"/>
+<path d="M117 200q15 7 39 11l-14 51-31-10z" fill="url(#scarf)"/>
+<path d="M113 238l31 10m-31-17 31 10" stroke="#b9e4ce" stroke-width="4"/>
+<path d="M180 23c-78 0-118 59-115 114 3 46 52 68 115 68s112-22 115-68c3-55-37-114-115-114"/>
+</g>
+<path d="M180 27v87" stroke-dasharray="4 5" stroke="#c7915b" stroke-width="1.6" opacity=".42"/>
+<ellipse cx="180" cy="154" rx="48" ry="37" fill="url(#chest)"/>
+<use href="#eye" x="123" y="117"/><use href="#eye" x="237" y="117"/>
+<g fill="#f19575" opacity=".65"><ellipse cx="105" cy="145" rx="16" ry="8"/><ellipse cx="255" cy="145" rx="16" ry="8"/></g>
+<path d="M164 139c0-13 32-13 32 0 0 6-10 13-16 13s-16-7-16-13" fill="#603e31"/>
+<path d="M180 150v10q-10 11-17 2m17-2q10 11 17 2" fill="none" stroke="#694432" stroke-width="3" stroke-linecap="round"/>
+</svg>
