@@ -30,7 +30,7 @@ nav [aria-current]::after{content:"";position:absolute;inset:auto 3px 0;height:3
 .devices button:hover{color:var(--accent)}
 .devices [aria-pressed=true]{background:#fff;box-shadow:0 1px 5px #49234218;color:var(--accent);font-weight:650}
 .profile{font-size:14px;margin-left:calc(-1 * clamp(0px,1.9vw,34px));gap:9px}
-.avatar,.tile,.subject>span{display:grid;place-items:center}
+.avatar,.tile,.subject>span:first-child{display:grid;place-items:center}
 .avatar{border-radius:50%;width:34px;height:34px;color:var(--accent);background:#f6e3ef;font-weight:650}
 main{max-width:1180px;width:calc(100% - 96px);margin:0 auto;padding:clamp(38px,6.4vh,82px) 0 66px}
 .intro,.title{display:flex;justify-content:space-between;gap:12px}
@@ -51,7 +51,7 @@ main{max-width:1180px;width:calc(100% - 96px);margin:0 auto;padding:clamp(38px,6
 .art{width:54%;position:absolute;right:0;bottom:-1px;z-index:-1;transition:transform .35s;transform-origin:right bottom;pointer-events:none}
 .face:hover .art{transform:scale(1.035)}
 .subject{font-weight:550;color:var(--accent);gap:11px;max-width:94%;overflow:hidden;white-space:nowrap}
-.subject>span{flex:none;background:#fff;width:39px;height:39px;box-shadow:0 4px 10px #49243f08;border-radius:12px}
+.subject>span:first-child{flex:none;background:#fff;width:39px;height:39px;box-shadow:0 4px 10px #49243f08;border-radius:12px}
 .face strong{font-size:30px;line-height:1.4;letter-spacing:.015em;margin:16px 0 6px;max-width:53%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .progressText{font-weight:450;opacity:.85;gap:10px}
 .progressText i{width:3px;height:3px;border-radius:100%;background:currentColor}
@@ -187,7 +187,7 @@ input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);margin:0}
  h1{font-size:27px}.intro{margin-bottom:18px}.date{font-size:12px;margin-bottom:5px}.today{gap:8px;font-size:11px;margin:0 0 2px}.today b{font-size:16px}.today small{font-size:12px}
  .ring{width:36px}.ring svg{padding:5px}
  .cards{grid-template-columns:1fr;gap:15px}.card,.creator,.panel{border-radius:18px}
- .face{height:220px;padding:19px 21px}.art{width:52%;max-width:246px}.subject{font-size:13px;gap:8px}.subject>span{width:32px;height:32px;border-radius:10px}.subject svg{width:18px}
+ .face{height:220px;padding:19px 21px}.art{width:52%;max-width:246px}.subject{font-size:13px;gap:8px}.subject>span:first-child{width:32px;height:32px;border-radius:10px}.subject svg{width:18px}
  .face strong{margin:11px 0 4px}.face .track{margin-top:9px}.face .primary{font-size:13px;padding:0 14px;gap:9px;min-height:36px}.links{padding:6px 2px}
  .links button{font-size:13px}.links svg{width:15px}
  .creator,.panel{padding:18px}

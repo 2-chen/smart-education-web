@@ -99,3 +99,29 @@ dialog:has(#config){width:min(calc(100% - 28px),570px)}
 #config .preview small+small{color:var(--accent)}
 .deviceInfo .transport+.grades{margin-top:12px}
 .branches .difference{width:100%;font-size:12px;color:var(--muted);line-height:1.7;font-weight:400;text-align:left}
+.subjectLabel{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.courseBar{display:flex;align-items:center;gap:10px;margin:7px 0 -18px}
+.courseBar .text{padding:0 5px;font-size:13px;color:var(--accent)}
+.courseBar .text:last-child{margin-left:auto;color:var(--muted)}
+.courseBar small{font-size:12px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.courseBar button{flex:none}
+#books fieldset{margin:14px 0;border:1px solid var(--line);border-radius:15px;padding:4px 15px 15px;min-width:0}
+#books legend{font-weight:600;color:var(--accent);padding:0 6px}
+#books legend svg{vertical-align:middle;margin-right:4px}
+#books label{margin-top:8px}
+#books p{margin-bottom:8px;font-size:13px}
+#books input,#books select{padding:9px;font-size:14px}
+#books .actions{margin-top:15px}
+.courseBar~.creator{margin-top:28px}
+.card.math{--shade:#f1e9fc;--tint:#513270;--accent:#7547a3}
+.card.math .art{filter:hue-rotate(235deg) saturate(.69)}
+@media(max-width:720px){
+ .courseBar{gap:5px}
+ .courseBar .text{padding:0;gap:4px}
+ .courseBar small{font-size:11px}
+ .courseBar~.creator{margin-top:24px}
+}
+@media(max-width:420px),(min-width:721px) and (max-width:900px){
+ .progressText{font-size:12px;gap:5px}
+ .face .subject{max-width:90%}
+}

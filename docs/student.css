@@ -1,0 +1,62 @@
+.playHead{margin-bottom:20px}.playHead span,.playQuota,.gameFoot,.numTiles,.opTiles,.playCards button{display:flex;align-items:center;gap:10px}
+.playHead span{color:var(--accent)}.playQuota{margin-bottom:18px}
+.playCards button{flex-direction:column;position:relative;isolation:isolate;align-items:flex-start;overflow:hidden;padding:28px 32px;background:linear-gradient(120deg,#fff,#e3d6ff);color:#543774;border-radius:22px;text-align:left}
+.playCards .sumTile{background:linear-gradient(120deg,white,#ffdae9);color:#96395e}
+.playCards i,.playCards button>svg{position:absolute;right:7%;top:20%;transform:rotate(-12deg);font:bold 96px Georgia;color:#c75a92;z-index:-1}
+.playCards button>svg{stroke-width:1.35;top:22%;width:100px;height:100px;color:#8358a9}
+.playCards strong{font-size:26px}.playCards span{max-width:64%;font-weight:450}.playCards b{margin-top:20px}
+.leaders{margin-top:24px}.leaders .tabs button{flex:none;padding:0 12px}.leaders p{font-size:13px}
+.chessLayout{display:grid;grid-template-columns:minmax(240px,540px) minmax(210px,1fr);gap:5%;align-items:center}
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));aspect-ratio:1;border-radius:15px;overflow:hidden;border:6px solid #563967;container-type:inline-size;align-self:start}
+.board button{position:relative;border-radius:0;background:#f8edf9;aspect-ratio:1}
+.board button.shade{background:#b88cc2}
+.board button.recent{box-shadow:inset 0 0 0 3px #edaa4c}
+.board button.picked{background:#f7bb61}
+.board .valid:after{content:"";position:absolute;width:25%;height:25%;background:#9a1d66;border-radius:100%}
+.board .valid:has(span):after{width:85%;height:85%;background:transparent;border:3px solid #a91261}
+.piece{font:10cqw/1 "Arial Unicode MS","DejaVu Sans","Apple Symbols",serif;color:#362344}
+.piece.w{color:white;-webkit-text-stroke:1px #3f2957;filter:drop-shadow(0 2px 1px #38223b33)}
+.moves{display:grid;grid-template-columns:1fr 1fr;gap:7px;font-size:13px;color:var(--muted)}
+.gameFoot{margin-top:18px}.numbersGame{text-align:center;padding:18px}
+.numbersGame h2,.numTiles,.opTiles,.numbersGame .actions{justify-content:center}
+.numTiles button,.opTiles button{width:clamp(48px,10vw,100px);height:clamp(48px,10vw,95px);font-size:clamp(19px,3vw,34px);border:2px solid #ead6ed;background:#fff8ff;overflow-wrap:anywhere}
+.opTiles button{background:var(--wash);font-size:24px;height:48px;margin:16px 0}
+.numTiles button.selected,.opTiles button.selected{background:var(--accent);color:#fff}
+#remaining{font-variant-numeric:tabular-nums}
+@media(max-width:720px){
+ .playCards button{padding:20px}.playCards strong{font-size:21px}.playCards i,.playCards button>svg{font-size:62px;width:70px;height:70px}
+ .chessLayout{display:flex;flex-direction:column;gap:16px}.board{width:100%}
+ .playQuota,.leaders .title,.playHead{flex-wrap:wrap}.playQuota{gap:6px}
+ .playQuota .soft{padding:0 9px}.leaders .tabs button{font-size:13px;padding:0 6px}
+ .numbersGame{padding:0}.board{border-width:4px}
+}
+.bookHead{margin-bottom:24px}
+.bookHead,.bookTools,.bookButtons{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.bookTools{margin:18px 0}.bookTools select{width:auto}
+.bookTools .tabs button{flex:none;padding:0 13px}
+.wrongItem h2{font-size:23px;overflow-wrap:anywhere;margin:13px 0}
+.wrongItem .title b,.wrongItem summary{color:var(--accent);font-size:14px}
+.wrongItem summary{cursor:pointer}
+.wrongItem .title{align-items:flex-start}
+.wrongItem .soft{flex:none}.wrongItem p,.wrongItem small{overflow-wrap:anywhere}
+.wrongItem>.title:last-child{margin-top:12px}
+.bookButtons button{font-size:14px}
+dialog fieldset:disabled{border:0;padding:0;margin:10px 0}
+@media(min-width:961px) and (max-width:1500px){
+ .bar{gap:16px;padding-inline:20px}
+ .bar .profile{margin:0}.bar nav{gap:clamp(8px,1vw,16px)}
+ .bar nav button{font-size:14px;padding:0 2px}
+ .devices button{padding:6px 7px}
+}
+@media(min-width:961px) and (max-width:1180px){
+ .bar nav{gap:10px}.bar nav button{font-size:13px}
+ .bar .devices{gap:3px}.bar .devices button{width:36px;font-size:0;gap:0}
+ .bar .profile>span:nth-child(2){display:none}
+}
+@media(max-width:960px){.bar nav{gap:15px;justify-content:space-between;overflow-x:auto}.bar nav button{flex:none}}
+@media(max-width:720px){
+ .bookHead .primary,.bookHead .soft{padding:0 9px;font-size:13px}
+ .bookTools .tabs{gap:2px}.bookTools .tabs button{padding:0 8px;font-size:13px}
+ .bookTools select{width:100%}.bookTop .title{flex-wrap:wrap}
+}
+.diagnosis{color:#723776;background:var(--wash);padding:10px 15px;border-radius:12px;font-size:14px}

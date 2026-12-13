@@ -1,5 +1,5 @@
 import {btn,esc,head,ib,icon,select} from './ui.js'
-import {today} from './model.js?v=commons1'
+import {today} from './model.js?v=courses1'
 const specs={
  graph:{label:'函数图像',title:'函数实验室',icon:'chart-spline',params:{a:['二次项 a',-4,4,.1,1],b:['一次项 b',-10,10,.1,-2],c:['常数项 c',-10,10,.1,-3],x:['观察点 x',-8,8,.1,2],range:['坐标范围',4,20,1,8]}},
  fraction:{label:'分数比较',title:'分数实验室',icon:'layers',params:{a:['左边的分子',0,16,1,2],b:['左边的分母',1,16,1,3],c:['右边的分子',0,16,1,3],d:['右边的分母',1,16,1,5]}},

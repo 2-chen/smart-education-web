@@ -1,6 +1,6 @@
 import {esc,icon,btn,ib,select,empty} from './ui.js'
-import {makeApp,decks,types,styles,orders,periods} from './model.js?v=commons1'
-import {output,wordings,audiences,planText,unique,defaultMeta,titleOf,nickname,ancestry,priorityRows,focusOptions,snapshot,pack} from './recipes.js?v=commons1'
+import {makeApp,decks,types,styles,orders,periods} from './model.js?v=courses1'
+import {output,wordings,audiences,planText,unique,defaultMeta,titleOf,nickname,ancestry,priorityRows,focusOptions,snapshot,pack} from './recipes.js?v=courses1'
 
 const examples=[
  ['words',{deck:'earth',goal:6,scene:'earth',steps:['meaning','spell']},'spell','first'],

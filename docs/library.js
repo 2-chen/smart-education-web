@@ -1,5 +1,5 @@
 import {btn,icon,esc,select,head,empty,ib} from './ui.js'
-import {decks,types,pool,makeApp} from './model.js?v=commons1'
+import {decks,types,pool,makeApp} from './model.js?v=courses1'
 import {extract,readFile} from './importer.js'
 const formats={words:'英语词表',poem:'古诗接句',cards:'问答闪卡'}
 const samples={
@@ -83,7 +83,7 @@ export function showImport(modal,d,toast){
  update()
 }
 export function inspectBody(id,d,p){
- const rows=d.rows||pool(makeApp('math'),p)
+ const rows=d.rows||pool(makeApp('math',{deck:id}),p)
  return `<div class="title">${d.rows?rows.length+' 条':'乘法示例'}${btn('use:'+id,'用这份资料创建','soft')}</div>
  ${!decks[id]?`<div class="actions deckActions">${btn('editDeck:'+id,'编辑','text')}${btn('deleteDeck:'+id,'删除','danger')}</div>`:''}
  <div class="find">${icon('search',16)}<input id="find" placeholder="搜索内容" aria-label="搜索内容"></div>

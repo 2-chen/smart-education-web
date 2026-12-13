@@ -1,5 +1,5 @@
-import {decks,types,parse,makeApp,pool,today,orders,periods,styles} from './model.js?v=commons1'
-import {stepsOf} from './compose.js?v=commons1'
+import {decks,types,parse,makeApp,pool,today,orders,periods,styles} from './model.js?v=courses1'
+import {stepsOf} from './compose.js?v=courses1'
 export const output={tablet:'平板',audio:'耳机',bear:'玩偶音响',watch:'手表'}
 export const focusOptions={normal:'按练习设置',weak:'跨应用错题优先',yesterday:'昨天错题优先'}
 export const scenes={plain:'简洁进度',earth:'地球植树'}
@@ -24,7 +24,7 @@ export function planText(a){
  return ['audio','bear'].includes(a.target)?'听题 → '+(a.gap?'回想 '+a.gap+' 秒':'自己回想')+' → 核对'+(a.context==='sentence'&&a.type==='words'?' → 跟读例句':''):a.target==='watch'?'看题 → 翻面自评':tasks
 }
 export function createLocal(text,base){
- const earth=/unit\s*0?6\b|第?六单元|第?6单元|保护地球|环保单词/i.test(text)
+ const earth=!/数学|小数|[乘除加减]法/.test(text)&&/unit\s*0?6\b|第?六单元|第?6单元|保护地球|环保单词/i.test(text)
  const extra=/耳机|路上|无屏|语音|平板|手表|玩偶|音响|昨天|昨日|地球|种树|植树|例句|停顿|错的|错过/.test(text)
  const init=earth&&!base?makeApp('words',{deck:'earth',goal:8,name:'地球英语 · Unit 6'}):base
  const parsed=parse(text,init)
@@ -65,7 +65,7 @@ export const nickname=id=>['云朵','星河','远帆','飞鸟','小岛','晨光'
 export const unique=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>n.toString(16).padStart(2,'0')).join('')
 export function titleOf(r){
  const a=r.app
- return (a.deck==='earth'?'Unit 6':decks[a.deck].name)+' · '+({audio:'随身听',bear:'小满跟读',watch:'腕上复习'}[a.target]||
+ return (a.deck==='earth'?'Unit 6':decks[a.deck].name)+' · '+({audio:'随身听',bear:'小帆跟读',watch:'腕上复习'}[a.target]||
   (a.scene==='earth'?'单词星球':stepsOf(a).length>1?'分步练习':types[a.type].modes[a.mode]))
 }
 export function snapshot(a,author,meta){

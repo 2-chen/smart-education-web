@@ -1,4 +1,4 @@
-import {classify,pipeline} from './compose.js?v=commons1'
+import {classify,pipeline} from './compose.js?v=courses1'
 export const types = {
   words: { subject:'英语', icon:'languages', name:'每日单词', modes:{meaning:'看词选义', spell:'中文拼写', listen:'听音辨义', dict:'单词听写',cloze:'例句填词'}, unit:'词' },
   poem: { subject:'语文', icon:'scroll-text', name:'古诗接龙', modes:{line:'接下一句', recall:'填空背诵'}, unit:'句' },
@@ -92,6 +92,7 @@ flower 花`.split('\n').map(s=>s.split(' '))},
   ['those','那些','Those trees are very old.'],
   ['turn off','关掉','Please turn off the lights.']
  ]},
+ decimal:{name:'小数运算',type:'math'},
  numbers:{name:'百以内口算',type:'math'}
 }
 export const today=(offset=0)=>{
@@ -107,6 +108,13 @@ export function pool(app,profile){
  if(app.type!=='math')return (decks[app.deck]||profile.decks[app.deck]).rows
  return Array.from({length:64},(_,i)=>{
   const a=i%8+2,b=(Math.floor(i/8)+i*3)%8+2,c=(i*17)%68+11
+  if(app.deck==='decimal'){
+   const x=i===0?24:11+(i*17)%73,y=i===0?6:2+((i*5)%8)
+   const left=x/10,right=y/10
+   // Scale integers first to avoid binary floating-point artefacts.
+   return {times:[left+' × '+right,x*y/100],plus:[left+' + '+right,(x+y)/10],
+    minus:[left+' − '+right,(x-y)/10],divide:[x*y/100+' ÷ '+right,left]}[app.mode].map(String)
+  }
   return {times:[a+' × '+b,a*b],plus:[c+' + '+b,c+b],minus:[c+' − '+b,c-b],divide:[a*b+' ÷ '+b,a]}[app.mode].map(String)
  })
 }
@@ -178,7 +186,7 @@ function number(str){
 export function parse(text,base){
  const s=text.trim().replaceAll('两','二').replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248))
  const inferred=classify(s)
- let t=/卡片|闪卡|问答卡|记忆卡|地理/.test(s)?'cards':/单词|英文|英语|拼写|听写|例句填|语境填|自然|天气|校园|词汇|背词|听力|听音|日常表达/.test(s)?'words':/古诗|诗词|唐诗|接龙|背诵|诗句/.test(s)?'poem':/口算|数学|[加减乘除]法|九九/.test(s)?'math':base?.type||inferred?.type
+ let t=/卡片|闪卡|问答卡|记忆卡|地理/.test(s)?'cards':/单词|英文|英语|拼写|听写|例句填|语境填|自然|天气|校园|词汇|背词|听力|听音|日常表达/.test(s)?'words':/古诗|诗词|唐诗|接龙|背诵|诗句/.test(s)?'poem':/口算|数学|小数|[加减乘除]法|九九/.test(s)?'math':base?.type||inferred?.type
  if(!t || (base&&base.type!==t))return null
  const app=base?{...base}:makeApp(t)
  let changed=false
@@ -189,6 +197,10 @@ export function parse(text,base){
  const steps=pipeline(s,t)
  const mode=steps[0]||modes[t].find(([,re])=>re.test(s))?.[0]||(!base&&inferred?.type===t?inferred.mode:null)
  if(mode){app.steps=steps;app.mode=mode;changed=true}
+ if(t==='math'&&/小数|整数/.test(s)){
+  app.deck=/小数/.test(s)?'decimal':'numbers'
+  changed=true
+ }
  if(t==='words'&&/天气|自然|校园/.test(s)){app.deck=/天气|自然/.test(s)?'nature':'campus';changed=true}
  if(t==='words'&&/日常|生活用语/.test(s)){app.deck='daily';changed=true}
  const options=[
@@ -203,7 +215,7 @@ export function parse(text,base){
  const gap=s.match(/(?:间隔|隔)([一二三四五六七八九十0-9]+)道?题/)
  if(gap){app.interval=Math.min(10,Math.max(1,number(gap[1])));app.adaptive=true;changed=true}
  if(/错题|错词|顺序/.test(s)){app.adaptive=!/顺序|不要|关闭|取消/.test(s);changed=true}
- if(!base)app.name=t==='words'?({spell:'单词拼写',cloze:'例句填词',dict:'每日听写',listen:'单词听力',meaning:'每日单词'}[app.mode]):t==='poem'&&app.mode==='recall'?'古诗填空':t==='math'?types.math.modes[app.mode]+'口算':app.name
+ if(!base)app.name=t==='words'?({spell:'单词拼写',cloze:'例句填词',dict:'每日听写',listen:'单词听力',meaning:'每日单词'}[app.mode]):t==='poem'&&app.mode==='recall'?'古诗填空':t==='math'?(app.deck==='decimal'?'小数'+types.math.modes[app.mode]:types.math.modes[app.mode]+'口算'):app.name
  const name=s.match(/(?:取名|叫做|命名为|名字叫)[“「]?([^，。！？”」]{1,16})/)
  if(name){app.name=name[1];changed=true}
  return base&&!changed?null:app
@@ -220,4 +232,25 @@ export function blankSentence([word,meaning,sentence]){
   pos=text.indexOf(key,pos+1)
  }
  return meaning
+}
+
+export function sameNumber(input,expected){
+ const s=input.normalize('NFKC').trim()
+ if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s))return false
+ const tidy=value=>value.replace(/^\+/,'').replace(/^0+(?=\d)/,'').replace(/^\./,'0.').replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'')
+ return tidy(s)===tidy(expected)
+}
+export function decimalMethod([q,z],hint=false){
+ const [a,op,b]=q.split(' ')
+ const x=Math.round(Number(a)*10),y=Math.round(Number(b)*10)
+ if(op==='÷'){
+  if(hint)return '除数有一位小数。被除数和除数的小数点都向右移一位，商不变。'
+  return '同时乘 10，原式变成 '+Math.round(Number(a)*100)/10+' ÷ '+y+' = '+z+'。'
+ }
+ if(op==='×'){
+  if(hint)return '把两个因数都扩大到原来的 10 倍，再想一想积要缩小多少倍。'
+  return x+' × '+y+' = '+x*y+'，再除以 100，得到 '+z+'。'
+ }
+ if(hint)return '先对齐小数点，再把相同数位上的数字相加或相减。'
+ return '用十分之一作单位，'+x+' '+op+' '+y+' = '+Math.round(Number(z)*10)+'，换回小数是 '+z+'。'
 }
