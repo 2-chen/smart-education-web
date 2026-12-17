@@ -126,6 +126,7 @@ class WatchNetwork {
       else if(!lock.empty()){
         s.pending.clear();
         if(s.page==Page::Answer)s.page=Page::Question;
+        else if(s.networkParent==Page::Answer)s.networkParent=Page::Question;
       }
       else return 400;
     }
@@ -140,6 +141,7 @@ public:
     ssid=prefs.getString("ssid","");pass=prefs.getString("pw","");
     origin=prefs.getString("url","");token=prefs.getString("token","");
     face.paired=token.length()>0;
+    face.prefs.load(prefs.getUInt("ui3",4));
     if(face.paired)face.status="正在连接";
     else if(prefs.getBytesLength("quiz2")==sizeof(Notebook)){
       Notebook saved{};
@@ -148,6 +150,7 @@ public:
     WiFi.persistent(false);
     connectWifi();
   }
+  void saveUI(const Face &face){prefs.putUInt("ui3",face.prefs.packed());}
   void reset(){
     prefs.clear();prefs.end();
     WiFi.disconnect(true,true);delay(100);ESP.restart();

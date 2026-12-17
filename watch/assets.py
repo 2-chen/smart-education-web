@@ -18,7 +18,7 @@ data = json.loads(subprocess.check_output(['node','--input-type=module','-e',"""
  console.log(JSON.stringify({cards:cards(p),questions,version:version(p)}))
 """]))
 text = json.dumps(data, ensure_ascii=False)
-for name in ['face.h','study.h','SAIL.ino','watch_network.h','watch_update.h']:
+for name in ['face.h','controls.h','study.h','SAIL.ino','watch_network.h','watch_update.h']:
     if (src/name).exists():
         text += (src/name).read_text()
 text += pathlib.Path('docs/campus.js').read_text()+pathlib.Path('watch/watch.mjs').read_text()
@@ -43,14 +43,17 @@ with (src/'generated.h').open('w') as out:
             assert len(set(row[:3]))==3 and all('"' not in t and chr(92) not in t and t.isprintable() for t in row[:3])
             print('{'+','.join(json.dumps(t,ensure_ascii=False) for t in row)+'},',file=out)
         print('};',file=out)
-    logo=Image.open(io.BytesIO(cairosvg.svg2png(url='docs/brand/marks/sail.svg',output_width=62,output_height=80)))
-    sea=Image.open(io.BytesIO(cairosvg.svg2png(url='watch/sea.svg',output_width=364,output_height=180)))
-    bg=Image.new('RGB',sea.size,'#190e1c')
-    bg.paste(sea,mask=sea.getchannel('A'))
-    bg.paste(logo,(251,43),mask=logo.getchannel('A'))
-    array(out,'sailSea',[(r>>3)<<11|(g>>2)<<5|(b>>3) for r,g,b in bg.getdata()],'uint16_t')
+    def artwork(name,file,w,h):
+        raw=cairosvg.svg2png(url=file,output_width=w*3,output_height=h*3)
+        art=Image.open(io.BytesIO(raw)).convert('RGBA').resize((w,h),Image.Resampling.LANCZOS)
+        bg=Image.new('RGB',art.size,'#080911')
+        bg.paste(art,mask=art.getchannel('A'))
+        array(out,name,[(r>>3)<<11|(g>>2)<<5|(b>>3) for r,g,b in bg.getdata()],'uint16_t')
+    artwork('sailSea','watch/sea.svg',370,192)
+    artwork('subjectsArt','watch/subjects.svg',370,124)
+    artwork('sailMark','docs/brand/marks/sail.svg',28,36)
     print('struct Glyph {uint32_t code,offset; int16_t x,y,w,h,advance;};',file=out)
-    for size in [23,29,38]:
+    for size in [23,29,38,48]:
         file='NotoSansCJK-'+('Regular' if size==23 else 'Bold')+'.ttc'
         font=ImageFont.truetype(str(pathlib.Path(os.environ.get('NOTO','/usr/share/fonts/opentype/noto'))/file),size,index=2)
         pixels=bytearray()

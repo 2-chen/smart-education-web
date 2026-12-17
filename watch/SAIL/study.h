@@ -3,7 +3,7 @@
 #include <string>
 #include <array>
 
-enum class Page {Home, Question, Answer, Result, Finish, Teach, Settings, Reset, Update};
+enum class Page {Home, Question, Answer, Result, Finish, Teach, Settings, Network, Switch, Reset, Update};
 struct Card {
   int subject=0,row=0,reason=0;
 };
@@ -19,6 +19,30 @@ struct Notebook {
 };
 struct Study {
   Page page=Page::Home;
+  Page suspended=Page::Home,networkParent=Page::Settings;
+  int requested=0;
+  bool paused(int mode)const{
+    return suspended!=Page::Home&&mode==(quick?2:subject);
+  }
+  void leave(){
+    if(!pending.empty())return;
+    if(practicing()&&page!=Page::Teach)suspended=page;
+    page=Page::Home;
+  }
+  void open(int mode,bool bound,unsigned randomSeed){
+    if(!pending.empty()||(mode==2&&bound&&!available))return;
+    if(paused(mode)){
+      page=suspended;
+      suspended=Page::Home;
+    }else if(suspended!=Page::Home&&page!=Page::Switch){
+      requested=mode;
+      page=Page::Switch;
+    }else{
+      suspended=Page::Home;
+      if(mode==2)startQuick(bound,randomSeed);
+      else begin(mode,bound);
+    }
+  }
   int subject=0,row=0,done=0,right=0,limit=6;
   int next[2]={0,0},left[2]={6,8};
   bool correct=false;
@@ -129,5 +153,6 @@ struct Study {
       if(correct)right++;
     }
     if(page==Page::Answer)page=Page::Result;
+    else if(networkParent==Page::Answer)networkParent=Page::Result;
   }
 };

@@ -23,8 +23,40 @@ Face face{};
 bool dirty=true,awake=true,audioReady=false;
 uint32_t lastTap=0;
 
+uint16_t *spare=nullptr;
+int slide=0;
+
 void paint(){
+  // Optional second PSRAM surface. A slow panel skips intermediate frames.
+  // Never keep the update code or a paused exercise in the transition.
+  bool animate=spare&&slide&&!face.prefs.reduced&&!face.blocked()&&study.page!=Page::Update;
+  if(animate)std::swap(face.pixels,spare);
   face.draw(study);
+  if(animate){
+    uint32_t start=millis();
+    int prior=0;
+    for(int i=1;i<=4;i++){
+      int t=std::max(i*26,int(millis()-start));
+      if(t>=122)break;
+      float rem=1.f-t/135.f;
+      int distance=int(410*(1-rem*rem*rem));
+      if(distance<=prior)continue;
+      int step=distance-prior;
+      for(int y=0;y<502;y++){
+        auto old=spare+y*410,frame=face.pixels+y*410;
+        if(slide>0){
+          memmove(old,old+step,(410-step)*2);
+          memcpy(old+410-step,frame+prior,step*2);
+        }else{
+          memmove(old+step,old,(410-step)*2);
+          memcpy(old,frame+410-distance,step*2);
+        }
+      }
+      display.draw16bitRGBBitmap(0,0,spare,410,502);
+      prior=distance;
+    }
+  }
+  slide=0;
   display.draw16bitRGBBitmap(0,0,face.pixels,410,502);
   dirty=false;
 }
@@ -62,75 +94,67 @@ void speak(){
   delay(80);digitalWrite(46,LOW);face.playing=false;
 }
 
-void tap(int x,int y){
-  lastTap=millis();dirty=true;
-  if(!awake){display.setBrightness(160);awake=true;return;}
-  auto hit=[&](int cx,int cy,int w,int h=80){return abs(x-cx)<=w/2&&abs(y-cy)<=h/2;};
-  auto &p=study.page;
-  if(p==Page::Update){
-    if(hit(205,404,220))updater.stop(study,face);
-  }else if(p==Page::Reset){
-    if(hit(205,302,260))host.reset();
-    if(hit(205,397,235))p=Page::Settings;
-  }else if(p==Page::Settings){
-    if(hit(205,444,240,65))p=study.pending.empty()?Page::Home:Page::Answer;
-    else if(hit(205,368,260,68))p=Page::Reset;
-    else if(!face.ip.empty()&&hit(205,287,260,68))updater.start(study,face);
-  }else if(face.paired&&(!face.online||!face.lock.empty())){
-    if(hit(205,362,260))p=Page::Settings;
-  }else if(p==Page::Home){
-    if(hit(205,176,360,176))study.startQuick(face.paired,esp_random());
-    else if(hit(112,341,172,118))study.begin(0,face.paired);
-    else if(hit(298,341,172,118))study.begin(1,face.paired);
-    else if(hit(205,449,290,65))p=Page::Settings;
-  }else if(p==Page::Teach){
-    if(hit(205,424,260))p=Page::Finish;
-    else if(hit(205,337,278,74))study.hint=!study.hint;
-  }else if(p==Page::Finish){
-    if(study.quick&&hit(119,355,168))study.teach();
-    else if(study.quick?hit(291,355,168):hit(205,346,270)){
-      if(study.quick)study.startQuick(face.paired,esp_random());
-      else study.begin(study.subject,face.paired);
+void activate(Action a){
+  if(a==Action::None||!face.contains(a))return;
+  auto old=study.page;
+  if(a==Action::Update)updater.start(study,face);
+  else if(a==Action::Back&&old==Page::Update)updater.stop(study,face);
+  else if(a==Action::Erase)host.reset();
+  else if(a==Action::Miss||a==Action::Know)host.submit(study,face,a==Action::Know);
+  else if(a>=Action::ChoiceA&&a<=Action::ChoiceC){
+    if(!study.subject&&face.quiet())study.revealed=true;
+    host.submit(study,face,int(a)-int(Action::ChoiceA));
+  }else{
+    face.navigate(study,a,esp_random());
+    if(a==Action::Speak)speak();
+    if(a==Action::Brightness||a==Action::Silent||a==Action::Motion){
+      host.saveUI(face);
+      if(a==Action::Brightness)display.setBrightness(face.prefs.brightness());
     }
-    else if(hit(205,435,260))p=Page::Home;
-  }else if(study.pending.empty()){
-    if(hit(205,62,140,90))p=Page::Home;
-    else if(study.quick&&p==Page::Question){
-      if(!study.subject&&hit(205,156,342,80)){
-        if(study.revealed||x<225){
-          if(audioReady){study.heard=true;speak();}
-          else study.revealed=true;
-        }else study.revealed=true;
-      }else if(study.subject||study.heard||study.revealed){
-        for(int i=0;i<3;i++)if(hit(205,249+i*85,340,74))host.submit(study,face,i);
-      }
-    }else if(p==Page::Question){
-      if(!study.subject&&hit(205,270,100,100))speak();
-      if(hit(205,399,240))p=Page::Answer;
-    }else if(p==Page::Answer){
-      if(hit(111,399,175)||hit(299,399,175))host.submit(study,face,x>205);
-    }else if(p==Page::Result&&hit(205,study.quick?421:399,280))study.advance(face.paired);
+    if(old!=study.page&&study.pending.empty())slide=a==Action::Back?-1:1;
   }
+  dirty=true;
 }
 
-// FT3168: read count and both coordinates in one I2C transaction.
-// Require a release between taps so a held finger cannot self-grade.
+// FT3168: press shows feedback, release commits. A second contact, wake tap,
+// cancelled drag or stale control after a network change can never submit.
 void touch(){
-  static bool held=false;
+  static Gesture g;
+  static bool ignore=false;
   static int released=0;
+  static uint32_t began=0;
   Wire.beginTransmission(0x38);Wire.write(0x02);
   if(Wire.endTransmission(false)!=0||Wire.requestFrom(0x38,5)!=5)return;
   int count=Wire.read()&15;
   int x=(Wire.read()&15)<<8;x|=Wire.read();
   int y=(Wire.read()&15)<<8;y|=Wire.read();
   if(!count){
-    if(++released>=3){held=false;released=3;}
+    if(released<2)released++;
+    if(released<2)return;
+    ignore=false;
+    if(g.down){
+      Action a=g.release(face);
+      dirty=true;
+      if(millis()-began<2500)activate(a);
+      lastTap=millis();
+    }
     return;
   }
   released=0;
-  if(!held&&count==1&&x<410&&y<502&&millis()-lastTap>160){
-    held=true;tap(x,y);
+  if(ignore)return;
+  if(!awake||count!=1||x>=410||y>=502||(!g.down&&millis()-lastTap<100)){
+    if(!awake){
+      display.setBrightness(face.prefs.brightness());awake=true;
+    }
+    ignore=true;g.down=false;face.pressed=Action::None;
+    lastTap=millis();dirty=true;return;
   }
+  auto prior=face.pressed;
+  if(!g.down){
+    began=millis();g.start(face,x,y);
+  }else g.move(face,x,y);
+  lastTap=millis();
+  dirty|=prior!=face.pressed;
 }
 
 void setup(){
@@ -141,13 +165,14 @@ void setup(){
   if(!face.pixels||!display.begin()){
     while(true){Serial.println("SAIL: check OPI PSRAM and CO5300");delay(2000);}
   }
-  display.setBrightness(160);
+  spare=(uint16_t*)ps_malloc(Face::W*Face::H*2);
   Wire.begin(15,14,400000);
   pinMode(9,OUTPUT);digitalWrite(9,LOW);delay(20);digitalWrite(9,HIGH);delay(150);
   Wire.beginTransmission(0x38);Wire.write(0xA5);Wire.write(0x01);
   if(Wire.endTransmission())Serial.println("SAIL: FT3168 not found");
-  host.begin(study,face);paint();
-  audioReady=startAudio();
+  host.begin(study,face);
+  display.setBrightness(face.prefs.brightness());
+  face.sound=audioReady=startAudio();paint();
   if(!audioReady)Serial.println("SAIL: ES8311 not ready");
   lastTap=millis();
 }

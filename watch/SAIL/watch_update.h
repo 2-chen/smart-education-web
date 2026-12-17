@@ -65,7 +65,7 @@ public:
     server.begin();opened=millis();
   }
   void stop(Study &s,Face &face){
-    server.end();memset(key,0,sizeof(key));face.code.clear();s.page=Page::Settings;
+    server.end();memset(key,0,sizeof(key));face.code.clear();s.page=Page::Network;
   }
   bool tick(Study &s,Face &face,void (*paint)()){
     if(millis()-opened>=180000||WiFi.status()!=WL_CONNECTED){

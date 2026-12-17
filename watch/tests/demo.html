@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SAIL · 腕上三题</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 25% 40%,#24213f,transparent 58%),#0b0b13;color:#f9f8ff;font-family:system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1020px;min-height:100svh;margin:auto;padding:56px 40px;display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:9%}
+section{min-width:0}
+.shell{margin:auto;width:min(100%,434px);background:linear-gradient(145deg,#99999f,#2e2d38 15%,#0a0b11 52%,#4b4a55 85%,#1d1e22);padding:3%;border-radius:25%/21%;position:relative;box-shadow:0 32px 65px #0009,inset 0 1px 3px #eee8}
+.shell:before,.shell:after{position:absolute;content:'';right:-1.7%;width:2.2%;height:12%;background:linear-gradient(95deg,#18191f,#65646c 75%,#272635);top:23%;border-radius:0 8px 8px 0}
+.shell:after{height:21%;top:43%}
+#glass{position:relative;border-radius:22.7%/18.6%;aspect-ratio:410/502;background:#080911;overflow:hidden;box-shadow:0 0 0 5px #05050a;touch-action:none;user-select:none}
+#face,#press{position:absolute;inset:0;width:100%;pointer-events:none}
+#press{background:#ffffff29;border-radius:2rem}
+aside{max-width:420px}
+small{font-size:13px;color:#c5b7ff;letter-spacing:2px;font-weight:700}
+h1{font-size:clamp(34px,5vw,56px);letter-spacing:.015em;margin:12px 0 18px}
+p{color:#c3c1d4;line-height:1.85;margin:8px 0;font-size:16px}
+#note{color:#e4dfff;margin:28px 0 0;min-height:3em;font-size:14px}
+button{padding:.8em 1.5em;background:#2b293b;font-size:15px;color:#fff;border-radius:2em;border:1px solid #ffffff1c;cursor:pointer}
+button:hover{background:#47415b}
+footer{font-size:13px;color:#9493aa;line-height:1.7;margin-top:24px}
+@media(max-width:760px){
+ main{grid-template-columns:1fr;padding:28px 22px;gap:25px;align-content:center}
+ .shell{width:min(95%,360px)}aside{margin:auto;text-align:center}h1{margin:4px 0;font-size:28px}
+ p{font-size:14px}#note{margin:10px 0;min-height:1.8em}footer{margin-top:14px}}
+</style>
+<main>
+<section><div class="shell"><div id="glass" aria-label="手表触控预览"><img id="face" alt="SAIL 手表界面" draggable="false"><div id="press" hidden></div></div></div></section>
+<aside><small>SAIL　/　交互预览</small><h1>腕上三题</h1>
+<p>点一下帆船，试试听音选义和小数乘法。答错也没关系，补练时留意答案位置的变化。</p>
+<p>从表盘左边缘向右滑，或点左上角返回。想安静练习，可以在系统设置里打开静音。</p>
+<div id="note" role="status">点击表盘上的按钮开始体验</div>
+<button id="reset">重新体验</button>
+<footer>固件画面 · 410 × 502<br>使用固定示例题，单科翻卡各展示一题。时间、连接和设置均为模拟，无需联网，不会写入手表。</footer></aside>
+</main>
+<script>
+const {images,nodes,audio,roots}=/*DATA*/;
+const byId=id=>document.getElementById(id),glass=byId('glass'),face=byId('face'),press=byId('press'),note=byId('note')
+let prefs=4,current=roots[4][0],paused=-1,home=-1,player=null,drag=null
+function show(id,dir=0){
+  current=id
+  const [img,,setting]=nodes[id]
+  if(setting>=0){
+    if((setting&1)!==(prefs&1)&&paused>=0){paused=nodes[paused][1];home=nodes[home][1]}
+    prefs=setting
+  }
+  face.src='data:image/png;base64,'+images[img]
+  face.style.filter='brightness('+[.64,1,1.18][prefs>>2]+')'
+  if(dir&&!(prefs&2)&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    face.animate([{transform:'translateX('+dir*26+'%)',opacity:.42},{transform:'translateX(0)',opacity:1}],{duration:155,easing:'ease-out'})
+}
+function go(link){
+  if(!link)return
+  let [x,y,w,h,id,kind]=link
+  if(player)player.pause()
+  note.textContent=''
+  if(kind==='safe'){note.textContent='这是交互预览，不能清除设备数据。';return}
+  if(kind==='pause'){paused=current;home=id;note.textContent='已保留进度，点原来的练习可继续。'}
+  if(kind==='resume'){id=paused;paused=home=-1}
+  if(kind==='replace')paused=home=-1
+  if(kind==='settings')id=roots[prefs][1]
+  if(kind==='home')id=home>=0?home:roots[prefs][0]
+  if(kind.startsWith('audio')){
+    player=new Audio('data:audio/wav;base64,'+audio[kind])
+    player.play().catch(()=>{note.textContent='请检查浏览器的声音权限。'})
+  }
+  if(id<0)return
+  const reverse=['pause','home','back'].includes(kind)
+  show(id,kind.startsWith('audio')||nodes[id][2]>=0&&nodes[current][2]>=0?0:reverse?-1:1)
+}
+function point(e){
+  const r=glass.getBoundingClientRect(),x=(e.clientX-r.left)*410/r.width,y=(e.clientY-r.top)*502/r.height
+  return {x,y,key:nodes[current][3].find(([a,b,w,h])=>Math.abs(a-x)<=w/2&&Math.abs(b-y)<=h/2)}
+}
+glass.onpointerdown=e=>{
+  if(!e.isPrimary)return
+  glass.setPointerCapture(e.pointerId);drag=point(e)
+  if(!drag.key)return
+  const [x,y,w,h]=drag.key
+  Object.assign(press.style,{left:(x-w/2)/4.1+'%',top:(y-h/2)/5.02+'%',width:w/4.1+'%',height:h/5.02+'%'})
+  press.hidden=false
+}
+glass.onpointermove=e=>{
+  if(!drag||!e.isPrimary)return
+  const p=point(e)
+  if(p.key!==drag.key||Math.abs(p.x-drag.x)>32||Math.abs(p.y-drag.y)>32){drag.cancel=true;press.hidden=true}
+}
+glass.onpointerup=e=>{
+  if(!drag||!e.isPrimary)return
+  const p=point(e),d=drag;drag=null;press.hidden=true
+  if(d.x<55&&p.x-d.x>108&&Math.abs(p.y-d.y)<68)go(nodes[current][3].find(l=>l[0]===63||l[5]==='back'))
+  else if(!d.cancel&&d.key===p.key)go(p.key)
+}
+glass.onpointercancel=()=>{drag=null;press.hidden=true}
+glass.onmousemove=e=>{glass.style.cursor=point(e).key?'pointer':'default'}
+byId('reset').onclick=()=>{player?.pause();prefs=4;paused=home=-1;show(roots[4][0]);note.textContent='点击表盘上的按钮开始体验'}
+show(current)
+</script>
+</html>

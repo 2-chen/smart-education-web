@@ -30,5 +30,6 @@ with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=8) as archive
     for name in ('Start','Update'):
         archive.writestr('SAIL-Watch/'+name+'.cmd','@echo off\r\ncall "%~dp0watch\\windows\\'+name+'.cmd"\r\n')
     archive.writestr('SAIL-Watch/README.txt',(here/'README.md').read_text().replace('\n','\r\n').encode('utf-8-sig'))
+    archive.write(here/'Preview.html','SAIL-Watch/Preview.html')
     archive.write('package.json','SAIL-Watch/package.json')
 print(target)

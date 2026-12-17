@@ -1,0 +1,107 @@
+// Export a finite set of real firmware states, hit areas and transitions.
+// No mock pairing, student data, network requests or device operations.
+#include "../SAIL/face.h"
+#include "../SAIL/generatedVoice.h"
+#include <cstdio>
+#include <map>
+#include <vector>
+#include <string>
+#include <cassert>
+using A=Action;
+using Str=std::string;
+static uint16_t frame[502*410];
+static std::map<Str,int> nodes;
+static std::map<size_t,int> images;
+
+int snapshot(){
+  auto bytes=std::string_view(reinterpret_cast<const char*>(frame),sizeof(frame));
+  auto row=images.emplace(std::hash<std::string_view>{}(bytes),images.size());
+  if(row.second){
+    puts("image");
+    fwrite(frame,sizeof(frame),1,stdout);
+  }
+  return row.first->second;
+}
+
+int visit(Study s,unsigned prefs){
+  Face f{};f.pixels=frame;f.prefs.load(prefs);
+  f.paired=f.online=s.available=true;
+  f.time="08:24";f.status="演示模式";
+  // The two flip-card entry points show one example each.
+  if(s.page!=Page::Settings)prefs&=1;
+  if(s.page==Page::Home){
+    int mode=s.paused(2)?2:s.paused(1)?1:s.paused(0)?0:-1;
+    if(mode<0){s=Study{};s.available=true;}
+  }
+  s.suggested={Card{0,5,1},Card{1,0,3},Card{0,3,0}};
+  s.left[0]=s.left[1]=1;
+  if(s.page!=Page::Switch)s.requested=0;
+  if(s.page!=Page::Question||s.revealed||s.subject||!s.quick)s.heard=false;
+  if(s.page!=Page::Question||s.subject||!s.quick)s.revealed=false;
+  if(s.page!=Page::Result){s.selected=-1;s.correct=false;}
+  if(s.page!=Page::Teach)s.hint=false;
+  if(s.page==Page::Finish&&s.quick){s.row=0;s.subject=0;}
+  Str key;
+  for(int n:std::vector<int>{int(s.page),int(prefs),s.subject,s.row,s.quick,s.done,s.right,
+      s.retried,s.fixed,s.missed,s.selected,s.correct,s.revealed,s.heard,s.hint,
+      s.retry[0].row,s.retry[1].row,s.retry[2].row,s.corrected[0],s.corrected[1],s.corrected[2],
+      int(s.suspended),s.requested})key+=char(n+2);
+  auto row=nodes.emplace(key,nodes.size());
+  int id=row.first->second;
+  if(!row.second)return id;
+  assert(id<8000);
+  f.draw(s);
+  int img=snapshot();
+  Str links;
+  for(int i=0;i<f.count;i++){
+    auto r=f.areas[i];
+    auto a=r.action;
+    Study next=s;Face ui=f;
+    int dest=-1;
+    Str kind="tap";
+    if(a==A::Settings)kind="settings";
+    else if(a==A::Back&&s.page==Page::Settings)kind="home";
+    else if(a==A::Back&&s.page==Page::Network)kind="settings";
+    else if(a==A::Erase)kind="safe";
+    else if(a==A::Back&&s.practicing()&&s.page!=Page::Teach){
+      kind="pause";
+      Study home;
+      home.quick=s.quick;home.subject=s.quick?0:s.subject;home.suspended=Page::Question;
+      dest=visit(home,prefs);
+    }else if(s.page==Page::Home&&((s.paused(2)&&a==A::Quick)||(s.paused(1)&&a==A::Times)||(s.paused(0)&&a==A::Words)))kind="resume";
+    else{
+      if(a>=A::ChoiceA&&a<=A::ChoiceC){
+        if(ui.quiet())next.revealed=true;
+        next.choose(int(a)-int(A::ChoiceA),"demo");next.accept();
+      }else if(a==A::Miss||a==A::Know){
+        next.grade(a==A::Know,"demo");next.accept();
+      }else{
+        ui.navigate(next,a,626);
+        if(a==A::Speak)kind="audio"+std::to_string(s.row);
+        if(a==A::Back)kind="back";
+        if(a==A::Replace)kind="replace";
+        if(a==A::Repeat||a==A::Replace){next=Study{};next.available=true;next.suggested=s.suggested;next.left[0]=next.left[1]=1;next.open(a==A::Replace?s.requested:s.quick?2:s.subject,true,626);}
+      }
+      dest=visit(next,ui.prefs.packed());
+    }
+    if(i)links+=",";
+    links+="["+std::to_string(r.x)+","+std::to_string(r.y)+","+std::to_string(r.w)+","+std::to_string(r.h)+","+std::to_string(dest)+",\""+kind+"\"]";
+  }
+  int alternate=s.page==Page::Settings?id:visit(s,prefs^1);
+  printf("node %d [%d,%d,%d,[%s]]\n",id,img,alternate,s.page==Page::Settings?int(prefs):-1,links.c_str());
+  return id;
+}
+int main(){
+  for(unsigned p=0;p<12;p++){
+    Study s;
+    int home=visit(s,p);
+    s.page=Page::Settings;
+    int settings=visit(s,p);
+    printf("root %d %d %d\n",p,home,settings);
+  }
+  for(int i:{0,3,5}){
+    auto length=pcmOffset[i+1]-pcmOffset[i];
+    printf("pcm %d %u\n",i,unsigned(length));
+    fwrite(pcm+pcmOffset[i],1,length,stdout);
+  }
+}
