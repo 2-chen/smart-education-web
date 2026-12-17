@@ -1,47 +1,133 @@
 #pragma once
 #include "generated.h"
 #include <string>
+#include <array>
 
-enum class Page {Home, Question, Answer, Result, Finish, Settings, Reset, Update};
+enum class Page {Home, Question, Answer, Result, Finish, Teach, Settings, Reset, Update};
+struct Card {
+  int subject=0,row=0,reason=0;
+};
+using Plan=std::array<Card,3>;
+
+// Stored in NVS only for unpaired practice. No names, audio or timestamps.
+struct Notebook {
+  uint64_t errors[2]={};
+  uint8_t cursor[2]={},first=0;
+  bool valid()const{
+    return cursor[0]<16&&cursor[1]<64&&first<2&&!(errors[0]>>16);
+  }
+};
 struct Study {
   Page page=Page::Home;
-  int subject=0, row=0, done=0, right=0, limit=6;
-  int next[2]={0,0}, left[2]={6,8}, offlineNext[2]={0,0};
+  int subject=0,row=0,done=0,right=0,limit=6;
+  int next[2]={0,0},left[2]={6,8};
   bool correct=false;
   std::string pending;
-
+  Notebook book;
+  Plan suggested{},round{},retry{};
+  bool available=false,quick=false,heard=false,revealed=false;
+  int missed=0,retried=0,fixed=0,reason=0,selected=-1;
+  unsigned seed=0;
+  int order[3]={},priorPosition[3]={};
+  bool corrected[3]={},hint=false;
   static int length(int s) {
     return s ? sizeof(maths)/sizeof(*maths) : sizeof(english)/sizeof(*english);
   }
   const char *side(int i) const {return subject ? maths[row][i] : english[row][i];}
+  const char *quiz(int i) const {return subject ? timesQuiz[row][i] : wordsQuiz[row][i];}
   bool practicing() const {
-    return page==Page::Question || page==Page::Answer || page==Page::Result;
+    return page==Page::Question || page==Page::Answer || page==Page::Result || page==Page::Teach;
+  }
+  Plan localPlan()const{
+    Plan plan;
+    int first=book.first;
+    uint64_t used[2]={};
+    for(auto &card:plan){
+      int s=first;
+      if(!(book.errors[s]&~used[s])&&(book.errors[1-s]&~used[1-s]))s=1-s;
+      bool wrong=book.errors[s]&~used[s];
+      int r=book.cursor[s];
+      while((used[s]>>r&1)||(wrong&&!(book.errors[s]>>r&1)))r=(r+1)%length(s);
+      used[s]|=uint64_t(1)<<r;
+      card={s,r,wrong?2:4};
+      first=1-s;
+    }
+    return plan;
+  }
+  void startQuick(bool bound,unsigned randomSeed){
+    if(bound&&!available)return;
+    quick=true;
+    seed=randomSeed;
+    round=bound?suggested:localPlan();
+    done=right=missed=retried=fixed=0;
+    limit=3;
+    advance(bound);
   }
   void begin(int s,bool bound) {
+    quick=false;
     subject=s;
     limit=bound ? left[s] : (s ? 8 : 6);
     done=right=0;
     advance(bound);
   }
+  bool correcting()const{return quick&&done==3;}
+  bool listen()const{return quick&&!subject&&!revealed&&heard;}
   void advance(bool bound) {
-    if(done>=limit){ page=Page::Finish; return; }
-    row=bound ? next[subject] : offlineNext[subject];
+    if(done>=limit&&(!quick||retried>=missed)){page=Page::Finish;return;}
+    if(quick){
+      Card card=correcting()?retry[retried]:round[done];
+      subject=card.subject;row=card.row;reason=card.reason;
+      heard=revealed=false;selected=-1;
+      unsigned pos=seed%3,step=1+(seed/3)%2;
+      seed=seed/6;
+      for(unsigned i=0;i<3;i++)order[i]=(pos+i*step)%3;
+      if(correcting()){
+        int old=priorPosition[retried];
+        if(order[old]==0)std::swap(order[old],order[(old+step)%3]);
+      }
+    }else row=bound?next[subject]:book.cursor[subject];
     page=Page::Question;
   }
+  void teach(){
+    if(!quick||page!=Page::Finish)return;
+    Card focus=missed?retry[0]:round[0];
+    for(int i=0;i<missed;i++)if(!corrected[i]){focus=retry[i];break;}
+    subject=focus.subject;row=focus.row;hint=false;
+    page=Page::Teach;
+  }
+  void choose(int i,const std::string &id){
+    if(!quick||page!=Page::Question||!pending.empty()||i<0||i>=3||(!subject&&!heard&&!revealed))return;
+    selected=order[i];
+    page=Page::Answer;
+    grade(selected==0,id);
+  }
   void grade(bool ok,const std::string &id) {
-    if(page!=Page::Answer || !pending.empty())return;
+    if(page!=Page::Answer||!pending.empty())return;
     correct=ok;
     pending=id;
     if(id.empty()){
-      offlineNext[subject]=(row+1)%length(subject);
+      uint64_t mask=uint64_t(1)<<row;
+      if(ok)book.errors[subject]&=~mask;
+      else book.errors[subject]|=mask;
+      book.cursor[subject]=(row+1)%length(subject);
+      book.first=1-subject;
       accept();
     }
   }
   void accept(){
     if(page!=Page::Answer&&pending.empty())return;
     pending.clear();
-    done++;
-    if(correct)right++;
+    if(correcting()){
+      corrected[retried++]=correct;
+      if(correct)fixed++;
+    }else{
+      if(quick&&!correct){
+        for(int i=0;i<3;i++)if(order[i]==0)priorPosition[missed]=i;
+        retry[missed++]=round[done];
+      }
+      done++;
+      if(correct)right++;
+    }
     if(page==Page::Answer)page=Page::Result;
   }
 };

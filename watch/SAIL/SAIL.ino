@@ -79,20 +79,37 @@ void tap(int x,int y){
   }else if(face.paired&&(!face.online||!face.lock.empty())){
     if(hit(205,362,260))p=Page::Settings;
   }else if(p==Page::Home){
-    if(hit(205,280,300))study.begin(0,face.paired);
-    else if(hit(205,371,300))study.begin(1,face.paired);
+    if(hit(205,176,360,176))study.startQuick(face.paired,esp_random());
+    else if(hit(112,341,172,118))study.begin(0,face.paired);
+    else if(hit(298,341,172,118))study.begin(1,face.paired);
     else if(hit(205,449,290,65))p=Page::Settings;
+  }else if(p==Page::Teach){
+    if(hit(205,424,260))p=Page::Finish;
+    else if(hit(205,337,278,74))study.hint=!study.hint;
   }else if(p==Page::Finish){
-    if(hit(205,346,270))study.begin(study.subject,face.paired);
+    if(study.quick&&hit(119,355,168))study.teach();
+    else if(study.quick?hit(291,355,168):hit(205,346,270)){
+      if(study.quick)study.startQuick(face.paired,esp_random());
+      else study.begin(study.subject,face.paired);
+    }
     else if(hit(205,435,260))p=Page::Home;
   }else if(study.pending.empty()){
     if(hit(205,62,140,90))p=Page::Home;
-    else if(p==Page::Question){
+    else if(study.quick&&p==Page::Question){
+      if(!study.subject&&hit(205,156,342,80)){
+        if(study.revealed||x<225){
+          if(audioReady){study.heard=true;speak();}
+          else study.revealed=true;
+        }else study.revealed=true;
+      }else if(study.subject||study.heard||study.revealed){
+        for(int i=0;i<3;i++)if(hit(205,249+i*85,340,74))host.submit(study,face,i);
+      }
+    }else if(p==Page::Question){
       if(!study.subject&&hit(205,270,100,100))speak();
       if(hit(205,399,240))p=Page::Answer;
     }else if(p==Page::Answer){
       if(hit(111,399,175)||hit(299,399,175))host.submit(study,face,x>205);
-    }else if(p==Page::Result&&hit(205,399,280))study.advance(face.paired);
+    }else if(p==Page::Result&&hit(205,study.quick?421:399,280))study.advance(face.paired);
   }
 }
 
@@ -129,7 +146,7 @@ void setup(){
   pinMode(9,OUTPUT);digitalWrite(9,LOW);delay(20);digitalWrite(9,HIGH);delay(150);
   Wire.beginTransmission(0x38);Wire.write(0xA5);Wire.write(0x01);
   if(Wire.endTransmission())Serial.println("SAIL: FT3168 not found");
-  host.begin(face);paint();
+  host.begin(study,face);paint();
   audioReady=startAudio();
   if(!audioReady)Serial.println("SAIL: ES8311 not ready");
   lastTap=millis();

@@ -177,7 +177,7 @@ $('install').onclick=async()=>{
    compress:true,eraseAll:false,calculateMD5Hash:()=>md5,
    reportProgress:(_,n,total)=>{status.textContent='写入中 '+Math.floor(100*n/total)+'%，请勿拔线。'}})
   await loader.after()
-  status.textContent='写入校验完成。若手表没有自动重启，请重新上电。看到「抬腕复习」后可开启局域网，选择学生设备和学习手表。'
+  status.textContent='写入校验完成。若手表没有自动重启，请重新上电。看到「腕上三题」就能离线试用。联网时请开启局域网，选择学生设备和学习手表。'
  }catch(err){status.textContent=err.name==='NotFoundError'?'未选择串口。':'烧录未完成。请按住 BOOT 重新接入 USB 后再试。'+err.message}
  finally{
   if(transport)await transport.disconnect().catch(()=>{})

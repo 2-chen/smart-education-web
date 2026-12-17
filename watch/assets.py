@@ -7,10 +7,15 @@ here = pathlib.Path(__file__).resolve().parent
 os.chdir(here.parent)
 src = here / 'SAIL'
 data = json.loads(subprocess.check_output(['node','--input-type=module','-e',"""
- import {cards,version} from './watch/watch.mjs'
+ import {cards,version,quiz,subjects} from './watch/watch.mjs'
  import {demoClass} from './docs/classdemo.js'
+ import {pool} from './docs/model.js'
  const p=demoClass().people[0]
- console.log(JSON.stringify({cards:cards(p),version:version(p)}))
+ const questions=subjects.map(([deck,mode])=>{
+   const rows=pool(p.apps.find(a=>a.deck===deck&&a.mode===mode),p)
+   return rows.map((_,i)=>quiz(deck,rows,i))
+ })
+ console.log(JSON.stringify({cards:cards(p),questions,version:version(p)}))
 """]))
 text = json.dumps(data, ensure_ascii=False)
 for name in ['face.h','study.h','SAIL.ino','watch_network.h','watch_update.h']:
@@ -32,10 +37,18 @@ with (src/'generated.h').open('w') as out:
         for a,b in rows:
             print('{'+json.dumps(a,ensure_ascii=False)+','+json.dumps(b,ensure_ascii=False)+'},',file=out)
         print('};',file=out)
-    logo=Image.open(io.BytesIO(cairosvg.svg2png(url='docs/brand/marks/sail.svg',output_width=80,output_height=103)))
-    bg=Image.new('RGB',logo.size,'#190e1c')
-    bg.paste(logo,mask=logo.getchannel('A'))
-    array(out,'sailLogo',[(r>>3)<<11|(g>>2)<<5|(b>>3) for r,g,b in bg.getdata()],'uint16_t')
+    for name,rows in zip(['wordsQuiz','timesQuiz'],data['questions']):
+        print('static const char *const '+name+'[][4]={',file=out)
+        for row in rows:
+            assert len(set(row[:3]))==3 and all('"' not in t and chr(92) not in t and t.isprintable() for t in row[:3])
+            print('{'+','.join(json.dumps(t,ensure_ascii=False) for t in row)+'},',file=out)
+        print('};',file=out)
+    logo=Image.open(io.BytesIO(cairosvg.svg2png(url='docs/brand/marks/sail.svg',output_width=62,output_height=80)))
+    sea=Image.open(io.BytesIO(cairosvg.svg2png(url='watch/sea.svg',output_width=364,output_height=180)))
+    bg=Image.new('RGB',sea.size,'#190e1c')
+    bg.paste(sea,mask=sea.getchannel('A'))
+    bg.paste(logo,(251,43),mask=logo.getchannel('A'))
+    array(out,'sailSea',[(r>>3)<<11|(g>>2)<<5|(b>>3) for r,g,b in bg.getdata()],'uint16_t')
     print('struct Glyph {uint32_t code,offset; int16_t x,y,w,h,advance;};',file=out)
     for size in [23,29,38]:
         file='NotoSansCJK-'+('Regular' if size==23 else 'Bold')+'.ttc'

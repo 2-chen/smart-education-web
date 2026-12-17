@@ -21,7 +21,7 @@ with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=8) as archive
         if p.is_file() and not p.is_symlink() and not p.name.startswith('.'):include(p)
     for name in ['sessions.mjs','vendor/qrcode.mjs','vendor/LICENSE-qrcode']:
         include('tools/'+name)
-    for name in ['README.md','LICENSE-ES8311','LICENSE-font','vendor/esptool.js',
+    for name in ['README.md','RESEARCH.md','preview.png','LICENSE-ES8311','LICENSE-font','vendor/esptool.js',
                  'connect.mjs','connect.html','sessions.mjs','watch.mjs','package.json',
                  'vendor/LICENSE-esptool-js','vendor/LICENSE-pako','vendor/LICENSE-atob-lite']:
         include(here/name)

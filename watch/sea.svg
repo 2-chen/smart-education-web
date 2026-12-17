@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 364 180">
+  <defs>
+    <linearGradient id="sky" x1="0" x2="1" y1=".3" y2=".7">
+      <stop stop-color="#642262"/><stop offset=".58" stop-color="#993b86"/><stop offset="1" stop-color="#ee8398"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff2cd"/><stop offset="1" stop-color="#ffb6be"/>
+    </linearGradient>
+    <path id="star" d="M0 -7 Q1 -1 6 0 Q1 1 0 7 Q-1 1 -6 0 Q-1 -1 0 -7" fill="#ffeec8"/>
+  </defs>
+  <rect width="364" height="180" rx="35" fill="url(#sky)"/>
+  <circle cx="282" cy="84" r="60" fill="#ffbdaf" opacity=".32"/>
+  <circle cx="282" cy="84" r="51" fill="url(#sun)"/>
+  <use xlink:href="#star" x="218" y="44"/>
+  <use xlink:href="#star" x="339" y="63"/>
+  <use xlink:href="#star" x="246" y="21"/>
+  <circle cx="201" cy="66" r="2" fill="#ffdaba"/>
+  <circle cx="318" cy="23" r="2" fill="#ffdaba"/>
+  <path d="M150 152 Q201 105 228 108 T314 116 Q340 102 364 100 V145 Q364 180 329 180 H150" fill="#c05491"/>
+  <path d="M118 175 Q185 103 261 125 T364 116 V145 A35 35 0 0 1 329 180 H118" fill="#962a77"/>
+  <path d="M54 180 Q106 177 189 152 T364 137 V145 A35 35 0 0 1 329 180Z" fill="#702361"/>
+  <path d="M170 149 Q213 128 250 136 M315 152 Q334 147 350 147 M239 160 H280 M253 169 H267" fill="none" stroke="#f899be" stroke-width="2" stroke-linecap="round"/>
+</svg>

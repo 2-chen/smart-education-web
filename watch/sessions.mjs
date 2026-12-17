@@ -1,7 +1,7 @@
 // Keep the original pairing service authoritative for roles, time limits,
 // action validation, revocation and duplicate submission handling.
 import {createNetwork as createWebNetwork} from '../tools/sessions.mjs'
-import {subjects,watchView,version,watchLock} from './watch.mjs'
+import {quiz,cards,subjects,watchView,version,watchLock} from './watch.mjs'
 
 function check(ok){
  if(!ok)throw Error('请检查手表配对、题库版本和答题信息。')
@@ -29,12 +29,18 @@ export function createNetwork(clock=Date.now){
   check(result.role==='student'&&result.device==='watch')
   let accepted=false
   if(action){
-   const {deck,mode,row,ok}=action
-   check(packet.version===version(result.view.people[0])&&action.type==='attempt'&&action.self===true&&
-    subjects.some(([d,m])=>deck===d&&mode===m)&&Number.isInteger(row)&&typeof ok==='boolean'&&
+   const {deck,mode,row,ok,self,answer}=action
+   const subject=subjects.findIndex(([d])=>d===deck)
+   const rows=subject<0?[]:cards(result.view.people[0])[subject]
+   check(packet.version===version(result.view.people[0])&&action.type==='attempt'&&typeof self==='boolean'&&
+    (mode===subjects[subject]?.[1]||(!self&&deck==='earth'&&mode==='listen'))&&Number.isInteger(row)&&row>=0&&row<rows.length&&typeof ok==='boolean'&&
     typeof id==='string'&&/^[a-f0-9]{16}$/.test(id))
+   if(!self){
+    const options=quiz(deck,rows,row).slice(0,3)
+    check(options.includes(answer)&&ok===(answer===options[0]))
+   }
    try{
-    result=hub.exchange(token,{active,id,action:{type:'attempt',self:true,deck,mode,row,ok}})
+    result=hub.exchange(token,{active,id,action:{type:'attempt',self,deck,mode,row,ok}})
     if(!result)return null
     accepted=true
    }catch(error){

@@ -5,7 +5,7 @@ import {createServer} from 'node:net'
 import {once} from 'node:events'
 import {createNetwork} from '../sessions.mjs'
 import {upload} from '../windows/update.mjs'
-import {cards,version} from '../watch.mjs'
+import {cards,version,sprint,quiz} from '../watch.mjs'
 import {demoClass,secondClass} from '../../docs/classdemo.js'
 
 function setup(){
@@ -89,4 +89,51 @@ test('无线更新先鉴权再传数据，错误更新码不发送固件',async 
  assert.equal(received.length,0)
  await send('fe12 3456 abcd')
  assert.deepEqual(received,[image])
+})
+test('三题计划区分平板错题、手表错题和到期复习，并跳过未交卷记录',()=>{
+ const p=demoClass().people[0]
+ p.logs=[]
+ const rows=cards(p)
+ const add=(s,row,device,ok=false,partial=false)=>{
+  const deck=s?'decimal':'earth'
+  p.logs.push({deck,id:p.apps.find(a=>a.deck===deck).id,day:'2020-01-02',row:rows[s][row],ok,partial,device})
+ }
+ assert.deepEqual(sprint(p),[[0,0,0],[1,0,0],[0,1,0]])
+ add(0,6,'tablet')
+ add(0,6,'watch',true,true)
+ add(1,63,'watch')
+ add(1,20,'tablet',true)
+ assert.deepEqual(sprint(p),[[0,6,1],[1,63,2],[1,20,3]])
+ add(0,6,'watch',true)
+ assert.deepEqual(sprint(p)[0],[1,63,2])
+ assert.ok(!sprint(p).some(([,r,why])=>r===6&&why===1))
+})
+test('两套题每题三个不同选项，整数推导与网页答案一致',()=>{
+ const [words,math]=cards(demoClass().people[0])
+ for(const rows of [words,math])rows.forEach((row,i)=>{
+  const [right,a,b,method]=quiz(rows===words?'earth':'decimal',rows,i)
+  assert.equal(right,row[1])
+  assert.equal(new Set([right,a,b]).size,3)
+  if(rows===math)assert.equal(Number(method.split(' = ')[1])/100,Number(right))
+ })
+})
+test('听音和数学选择题校验实际选项、拒绝越界，暂停重试不重复记分',()=>{
+ const {watch,logs,pause}=setup()
+ let n=logs().length
+ for(const [deck,mode,answer,ok] of [['earth','listen','烟',true],['decimal','times','14.4',false],['earth','meaning','为什么',false]]){
+  const action={type:'attempt',self:false,deck,mode,answer,ok,row:0}
+  const packet={action,id:(n+1000).toString(16).padStart(16,'b'),version:watch().version}
+  for(const change of [{ok:!ok},{row:99},{row:-1},{answer:'???'},{mode:'dict'},{answer:null}]){
+   assert.throws(()=>watch({...packet,action:{...action,...change}}))
+  }
+  pause(true)
+  assert.equal(watch().sprint,undefined)
+  assert.equal(watch(packet).accepted,false)
+  pause(false)
+  assert.equal(watch(packet).accepted,true)
+  assert.equal(watch(packet).accepted,true)
+  assert.equal(logs().length,++n)
+  assert.equal(logs().at(-1).mode,mode)
+  assert.equal(logs().at(-1).ok,ok)
+ }
 })

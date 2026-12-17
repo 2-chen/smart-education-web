@@ -74,8 +74,11 @@ class WatchNetwork {
     if(ticket.length())body+=",\"ticket\":\""+ticket+"\"";
     else http.addHeader("Authorization","Bearer "+token);
     if(!s.pending.empty()){
-      body+=String(",\"version\":\"")+deckVersion+"\",\"id\":\""+s.pending.c_str()+"\",\"action\":{\"type\":\"attempt\",\"self\":true,";
-      body+=s.subject?"\"deck\":\"decimal\",\"mode\":\"times\"":"\"deck\":\"earth\",\"mode\":\"meaning\"";
+      body+=String(",\"version\":\"")+deckVersion+"\",\"id\":\""+s.pending.c_str()+"\",\"action\":{\"type\":\"attempt\",";
+      if(s.quick)body+=String("\"self\":false,\"answer\":\"")+s.quiz(s.selected)+"\",";
+      else body+="\"self\":true,";
+      body+=s.subject?"\"deck\":\"decimal\",\"mode\":\"times\"":
+           s.listen()?"\"deck\":\"earth\",\"mode\":\"listen\"":"\"deck\":\"earth\",\"mode\":\"meaning\"";
       body+=String(",\"row\":")+s.row+",\"ok\":"+(s.correct?"true":"false")+"}";
     }
     int status=http.POST(body+"}");
@@ -97,6 +100,20 @@ class WatchNetwork {
          !cJSON_IsNumber(left)||left->valueint<1||left->valueint>100)return 400;
       s.next[i]=index->valueint;s.left[i]=left->valueint;
     }
+    auto plan=cJSON_GetObjectItemCaseSensitive(obj,"sprint");
+    s.available=false;
+    if(lock.empty()&&plan){
+      if(!cJSON_IsArray(plan)||cJSON_GetArraySize(plan)!=3)return 400;
+      for(int i=0;i<3;i++){
+        auto item=cJSON_GetArrayItem(plan,i);
+        auto d=cJSON_GetArrayItem(item,0),r=cJSON_GetArrayItem(item,1),why=cJSON_GetArrayItem(item,2);
+        if(!cJSON_IsNumber(d)||d->valueint<0||d->valueint>1||!cJSON_IsNumber(r)||
+           r->valueint<0||r->valueint>=Study::length(d->valueint)||!cJSON_IsNumber(why)||
+           why->valueint<0||why->valueint>5)return 400;
+        s.suggested[i]={d->valueint,r->valueint,why->valueint};
+      }
+      s.available=true;
+    }
     if(ticket.length()){
       token=field(obj,"token");
       if(!keyOK(token))return 400;
@@ -106,7 +123,10 @@ class WatchNetwork {
     }
     if(!s.pending.empty()){
       if(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(obj,"accepted")))s.accept();
-      else if(!lock.empty())s.pending.clear();
+      else if(!lock.empty()){
+        s.pending.clear();
+        if(s.page==Page::Answer)s.page=Page::Question;
+      }
       else return 400;
     }
     seconds=now->valueint;lastClock=millis();haveClock=true;
@@ -115,12 +135,16 @@ class WatchNetwork {
     return 200;
   }
 public:
-  void begin(Face &face){
+  void begin(Study &s,Face &face){
     prefs.begin("sail",false);
     ssid=prefs.getString("ssid","");pass=prefs.getString("pw","");
     origin=prefs.getString("url","");token=prefs.getString("token","");
     face.paired=token.length()>0;
     if(face.paired)face.status="正在连接";
+    else if(prefs.getBytesLength("quiz2")==sizeof(Notebook)){
+      Notebook saved{};
+      if(prefs.getBytes("quiz2",&saved,sizeof(saved))==sizeof(saved)&&saved.valid())s.book=saved;
+    }
     WiFi.persistent(false);
     connectWifi();
   }
@@ -128,15 +152,17 @@ public:
     prefs.clear();prefs.end();
     WiFi.disconnect(true,true);delay(100);ESP.restart();
   }
-  void submit(Study &s,Face &face,bool correct){
+  void submit(Study &s,Face &face,int choice){
     char id[17]={};
     if(face.paired)snprintf(id,sizeof(id),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
-    s.grade(correct,id);
+    if(s.quick)s.choose(choice,id);
+    else s.grade(choice!=0,id);
+    if(!face.paired&&s.page==Page::Result)prefs.putBytes("quiz2",&s.book,sizeof(s.book));
     lastPoll=millis()-2500;
   }
   bool tick(Study &s,Face &face,bool awake){
     auto oldStatus=face.status,oldIP=face.ip,oldLock=face.lock,oldTime=face.time;
-    bool changed=false;
+    bool changed=false,available=s.available;
     while(Serial.available()){
       char c=Serial.read();
       if(c=='\n'){
@@ -171,6 +197,6 @@ public:
       char stamp[8];snprintf(stamp,sizeof(stamp),"%02u:%02u",n/3600,n%3600/60);
       face.time=stamp;
     }
-    return changed||oldStatus!=face.status||oldIP!=face.ip||oldLock!=face.lock||oldTime!=face.time;
+    return changed||available!=s.available||oldStatus!=face.status||oldIP!=face.ip||oldLock!=face.lock||oldTime!=face.time;
   }
 };
