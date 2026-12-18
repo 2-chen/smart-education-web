@@ -126,7 +126,7 @@ void activate(Action a){
       if(a==Action::Brightness)display.setBrightness(face.prefs.brightness());
     }
     if(old!=study.page&&study.pending.empty()){
-      slide=a==Action::Back?-1:1;
+      slide=a==Action::Overview||(a==Action::Back&&old!=Page::Overview)?-1:1;
       if(a==Action::Learn||(old==Page::Center&&study.page==Page::Dial))slide=2;
       if(a==Action::Center||(old==Page::Home&&study.page==Page::Dial))slide=-2;
     }
@@ -157,7 +157,7 @@ void touch(){
       if(millis()-began<2500){
         activate(a);
         if(study.page!=Page::Dial)listener.poll(false);
-        if(slide&&g.dx>108&&abs(g.dy)<68)slide=-1;
+        if(slide&&abs(g.dx)>=110&&abs(g.dy)<68)slide=g.dx>0?-1:1;
       }
       lastTap=millis();
     }
@@ -170,15 +170,15 @@ void touch(){
       paint();
       display.setBrightness(face.prefs.brightness());awake=true;
     }
-    ignore=true;g.down=false;face.pressed=Action::None;
+    ignore=true;g.down=false;face.pressed=face.dragHint=Action::None;
     lastTap=millis();dirty=true;return;
   }
-  auto prior=face.pressed;
+  auto prior=face.pressed,priorHint=face.dragHint;
   if(!g.down){
     began=millis();g.start(face,x,y);
   }else g.move(face,x,y);
   lastTap=millis();
-  dirty|=prior!=face.pressed;
+  dirty|=prior!=face.pressed||priorHint!=face.dragHint;
 }
 
 void setup(){

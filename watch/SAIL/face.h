@@ -187,7 +187,7 @@ struct Face : Controls {
         dot(x+(advance-64)/2+i,66+j,0xffffff-0x010100*(std::max(0,j-38)/3),digits[j*768+index*64+i]);
       x+=advance;
     }
-    bool progress=goal>0;
+    bool progress=goal>0&&!blocked();
     orbAt(307,false);
     tile(205,194,274,44,22,0x16192a);
     arc(100,194,11,3.15f,0x394356);
@@ -195,12 +195,21 @@ struct Face : Controls {
       float angle=6.283f*std::min(s.journal.done,unsigned(goal))/goal;
       for(float a=0;a<angle;a+=.05f)disc(100+int(std::round(11*sinf(a))),194-int(std::round(11*cosf(a))),2,mint);
     }
-    label(progress?(calendar.valid()?"今日学习":"本次学习"):"等待同步",193,23,ink,171);
-    label(progress?std::to_string(std::min(s.journal.done,unsigned(goal)))+" / "+std::to_string(goal):"--",193,23,mint,277,110);
-    label(mic==MicState::Listening?"小帆同学":"小帆 AI",401,29,white);
-    if(mic==MicState::Listening)disc(129,403,5,mint);
-    if(mic==MicState::Failed)disc(136,403,5,apricot);
-    add(A::AI,205,318,340,204);
+    label(progress?(calendar.valid()?"今日学习":"本次学习"):blocked()?"练习暂停":"等待同步",193,23,ink,171);
+    add(A::Overview,205,192,282,58);
+    chevron(321,194,1,muted,5);
+    label(progress?std::to_string(std::min(s.journal.done,unsigned(goal)))+" / "+std::to_string(goal):"--",193,23,mint,267,96);
+    if(dragHint!=A::None){
+      const char *dest=dragHint==A::Overview?"学习一览":dragHint==A::AI?"小帆 AI":dragHint==A::Learn?"学习":"控制中心";
+      tile(205,398,248,46,23,0x173333);
+      label(Text("松开进入 · ")+dest,397,23,mint);
+      if(mic==MicState::Listening)disc(65,398,5,mint);
+    }else{
+      label(mic==MicState::Listening?"小帆同学":"小帆 AI",401,29,white);
+      if(mic==MicState::Listening)disc(129,403,5,mint);
+      if(mic==MicState::Failed)disc(136,403,5,apricot);
+    }
+    add(A::AI,205,321,340,198);
     for(int i=0;i<2;i++){
       int center=i?274:136,sign=i?1:-1;
       tile(center,455,126,54,27,soft);
@@ -209,7 +218,45 @@ struct Face : Controls {
       label(i?"控制":"学习",454,23,ink,center+13);
       add(i?A::Center:A::Learn,center,455,132,68);
     }
-    up=A::Learn;down=A::Center;
+    up=A::Learn;down=A::Center;left=A::AI;right=A::Overview;
+  }
+  void overview(const Study &s){
+    top("学习一览",time);
+    bool known=goal>0;
+    unsigned done=known?std::min(s.journal.done,unsigned(goal)):0;
+    bool complete=known&&done==unsigned(goal);
+    bool resume=s.suspended!=Page::Home;
+    tile(205,190,364,170,42,0x112529);
+    // Mint ring with a contrasting end point. Never round an incomplete day to 100%.
+    disc(113,190,68,0x284444);disc(113,190,54,0x112529);
+    if(done){
+      float angle=6.2831853f*done/goal;
+      ring(113,190,0,angle,mint,61,7);
+      if(!complete)disc(113+int(std::round(61*sinf(angle))),190-int(std::round(61*cosf(angle))),5,white);
+    }
+    if(complete)tick(113,190,mint,11);
+    else label(known?std::to_string(100*done/goal)+"%":"--",189,38,mint,113,104);
+    label(calendar.valid()?"今日进度":"本次进度",141,23,mint,274);
+    label(known?std::to_string(done)+" / "+std::to_string(goal):"--",188,38,white,274,168);
+    label(!known?"等待同步":complete?"目标达成":"还差 "+std::to_string(goal-done)+" 题",235,23,ink,274);
+    tile(205,377,364,180,42,0x211e37);
+    bool ready=!paired||s.available;
+    bool rest=complete&&!resume;
+    Text title=resume?"练习还在这里":rest?"今天辛苦啦":"小帆建议";
+    Text detail=resume?"从上次停下的地方继续":rest?"放松一下眼睛吧":"先热身，练三题";
+    if(!resume&&!rest&&ready){
+      auto card=(paired?s.suggested:s.localPlan())[0];
+      if(card.reason==1)detail="先订正平板错题";
+      else if(card.reason==2||card.reason==5)detail="先复习一道错题";
+      else if(card.reason==3)detail="先复习到期的题";
+    }
+    if(!ready&&!rest&&!resume)detail="从单科练习开始";
+    label(title,321,23,lilac);
+    label(detail,360,29,white);
+    if(rest)button(A::ReturnDial,"回到表盘",421,282,soft,205,64);
+    else if(resume)button(A::Resume,"继续练习",421,282,accent,205,64);
+    else if(ready)button(A::Quick,"开始三题",421,282,accent,205,64);
+    else button(A::Learn,"打开学习",421,282,accent,205,64);
   }
   void center(){
     top("控制中心");
@@ -495,9 +542,9 @@ struct Face : Controls {
       }
     }
   }
-  void ring(int x,int y,float start,float end,unsigned c){
+  void ring(int x,int y,float start,float end,unsigned c,int radius=73,int thickness=8){
     for(float angle=start;angle<end;angle+=.012f)
-      disc(x+int(std::round(73*sinf(angle))),y-int(std::round(73*cosf(angle))),8,c);
+      disc(x+int(std::round(radius*sinf(angle))),y-int(std::round(radius*cosf(angle))),thickness,c);
   }
   void summary(const Study &s){
     top(s.quick?"本轮小结":"练习完成");
@@ -557,6 +604,13 @@ struct Face : Controls {
     if(!contains(action))return;
     auto &p=s.page;
     switch(action){
+      case A::Overview:p=Page::Overview;break;
+      case A::ReturnDial:p=Page::Dial;break;
+      case A::Resume:
+        if(!blocked()&&s.suspended!=Page::Home&&s.pending.empty()){
+          p=s.suspended;s.suspended=Page::Home;
+        }
+        break;
       case A::Learn:p=Page::Home;break;
       case A::Center:p=Page::Center;break;
       case A::WakePanel:p=Page::WakePanel;break;
@@ -572,6 +626,7 @@ struct Face : Controls {
         s.asking=true;s.explanation.clear();s.topic=action==A::Example;p=Page::Model;break;
       case A::Back:
         if(p==Page::WakePanel){p=Page::Center;break;}
+        if(p==Page::Overview){p=Page::Dial;break;}
         if(blocked()&&p!=Page::Network&&p!=Page::Settings&&p!=Page::Reset&&p!=Page::Center){
           s.asking=false;s.leave();p=Page::Dial;
           break;
@@ -609,7 +664,7 @@ struct Face : Controls {
     }
   }
   void draw(const Study &s){
-    count=0;up=down=A::None;
+    count=0;up=down=left=right=A::None;
     std::fill_n(pixels,W*H,color(bg));
     if(s.page==Page::Dial)dial(s);
     else if(s.page==Page::Center)center();
@@ -627,6 +682,7 @@ struct Face : Controls {
       label("回到表盘",448,23,ink);add(A::Back,205,448,260,66);
     }else if(!s.pending.empty()&&s.page!=Page::Answer)label("正在同步…",250,29,blue);
     else if(s.page==Page::Switch)confirm(false);
+    else if(s.page==Page::Overview)overview(s);
     else if(s.page==Page::Home)home(s);
     else if(s.page==Page::Assistant||s.page==Page::Guide||s.page==Page::Model)assistant(s);
     else if(s.page==Page::Teach)teach(s);
@@ -638,6 +694,9 @@ struct Face : Controls {
       else if(s.page==Page::Question)question(s);
       else if(s.page==Page::Result)feedback(s);
     }
+    if(s.page==Page::Overview)left=A::Back;
+    if(contains(A::Help))left=A::Help;
+    if(right==A::None&&contains(A::Back))right=A::Back;
     if(pressed!=A::None)for(int i=0;i<count;i++){
       auto r=areas[i];
       if(r.action!=pressed)continue;

@@ -5,7 +5,7 @@
 enum class Action {
   None,Back,Quick,Words,Times,Settings,Network,Silent,Motion,Brightness,
   Update,Clear,Erase,Replace,Speak,Reveal,ChoiceA,ChoiceB,ChoiceC,Flip,
-  Miss,Know,Next,Teach,Hint,Repeat,Learn,Center,AI,Guide,Guided,Step,Ask,Example,Help,WakePanel,ToggleWake
+  Miss,Know,Next,Teach,Hint,Repeat,Learn,Center,AI,Guide,Guided,Step,Ask,Example,Help,WakePanel,ToggleWake,Overview,Resume,ReturnDial
 };
 
 struct PreferencesUI {
@@ -24,8 +24,8 @@ struct Controls {
   struct Area{Action action;int x,y,w,h;};
   Area areas[12];
   int count=0;
-  Action up=Action::None,down=Action::None;
-  Action pressed=Action::None;
+  Action up=Action::None,down=Action::None,left=Action::None,right=Action::None;
+  Action pressed=Action::None,dragHint=Action::None;
   void add(Action a,int x,int y,int w,int h){
     if(a!=Action::None&&count<12)areas[count++]={a,x,y,w,h};
   }
@@ -54,20 +54,24 @@ struct Gesture {
     dx=px-x;dy=py-y;
     if(ui.at(px,py)!=target||abs(dx)>32||abs(dy)>32)cancelled=true;
     if(cancelled)ui.pressed=Action::None;
+    ui.dragHint=ui.contains(Action::Overview)?swipe(ui):Action::None;
   }
-  Action release(Controls &ui){
-    down=false;ui.pressed=Action::None;
+  Action swipe(const Controls &ui)const{
     if(abs(dy)>=94&&abs(dy)>abs(dx)*3/2){
       auto direction=dy<0?ui.up:ui.down;
       if(ui.contains(direction))return direction;
       return Action::None;
     }
-    if(abs(dy)<68){
-      if(dx<-112&&ui.contains(Action::AI))return Action::AI;
-      if(dx<-112&&ui.contains(Action::Help))return Action::Help;
-      if(dx>108&&ui.contains(Action::Center))return Action::Center;
-      if(dx>108&&ui.contains(Action::Back))return Action::Back;
+    if(abs(dx)>=110&&abs(dy)<68){
+      auto direction=dx<0?ui.left:ui.right;
+      return ui.contains(direction)?direction:Action::None;
     }
+    return Action::None;
+  }
+  Action release(Controls &ui){
+    down=false;ui.pressed=ui.dragHint=Action::None;
+    auto action=swipe(ui);
+    if(action!=Action::None)return action;
     if(cancelled||ui.at(x,y)!=target)return Action::None;
     return target;
   }

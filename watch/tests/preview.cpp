@@ -14,8 +14,9 @@ int main(){
   s.suggested={Card{0,5,1},Card{1,0,3},Card{0,3,0}};
   f.calendar={20260520,30240};f.battery=86;f.ip="192.168.1.101";
   s.journal.done=8;f.wakeEnabled=true;f.mic=MicState::Listening;shot();
-  f.mic=MicState::Off;s.page=Page::Center;shot();
-  f.wakeEnabled=false;s.page=Page::WakePanel;shot();
+  f.mic=MicState::Off;s.page=Page::Overview;shot();
+  s.page=Page::Center;shot();
+  f.wakeEnabled=false;s.page=Page::WakePanel;
   s.consult(true);shot();s.page=Page::Guide;shot();
   s.page=Page::Home;shot();
   auto answer=[&](int slot){

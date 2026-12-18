@@ -46,7 +46,35 @@ int main(){
   assert(!canListen(s,f.wakeEnabled,false,false));
   horizontal(302,-170,A::AI);
   horizontal(120,172,A::Back);
-  horizontal(119,167,A::Center);
+  // Cancelled drags must never become taps, even if the finger ends on the orb.
+  g.start(f,120,266);g.move(f,286,269);assert(f.dragHint==A::Overview);
+  g.move(f,120,266);assert(f.dragHint==A::None&&g.release(f)==A::None);
+  g.start(f,128,266);g.move(f,260,374);assert(g.release(f)==A::None);
+  horizontal(119,167,A::Overview);
+  assert(s.page==Page::Overview&&!canListen(s,true,false,false));
+  horizontal(309,-184,A::Back);
+  tap(206,193,A::Overview);
+  tap(208,421,A::Quick);assert(s.page==Page::Question);
+  int original=s.row;
+  horizontal(119,167,A::Back);swipe(125,320,A::Back);
+  horizontal(119,167,A::Overview);
+  assert(f.contains(A::Resume)&&!f.contains(A::Quick));
+  tap(208,421,A::Resume);
+  assert(s.page==Page::Question&&s.row==original&&s.done==0&&s.suspended==Page::Home);
+  s=Study{};s.journal.done=14;
+  horizontal(119,167,A::Overview);
+  assert(!f.contains(A::Quick));tap(205,418,A::ReturnDial);
+  assert(s.page==Page::Dial);
+  f.paired=true;f.lock="家长暂停";f.online=true;
+  horizontal(119,167,A::Overview);
+  assert(!f.contains(A::Quick)&&!f.contains(A::Resume)&&!f.contains(A::Words));
+  horizontal(309,-184,A::Back);
+  f.lock="";f.goal=0;s=Study{};
+  horizontal(119,167,A::Overview);
+  assert(!f.contains(A::Quick)&&f.contains(A::Learn));
+  horizontal(309,-184,A::Back);
+  f.goal=14;f.online=f.paired=false;
+  swipe(120,350,A::Center);
   tap(125,388,A::WakePanel);
   assert(!f.wakeEnabled);
   tap(190,416,A::ToggleWake);
@@ -56,7 +84,7 @@ int main(){
   int16_t left[]={-32768,0,5,0},right[]={0,44,0,-630},out[2];
   monoFrame(left,out,2);assert(out[0]==-32768&&out[1]==5);
   monoFrame(right,out,2);assert(out[0]==44&&out[1]==-630);
-  horizontal(102,175,A::Center);
+  swipe(120,350,A::Center);
   assert(!canListen(s,true,false,false));
   // Sleep switches to Dial without rendering new hit areas.
   Study dark=s;dark.page=Page::Dial;

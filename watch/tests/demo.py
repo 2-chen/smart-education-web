@@ -27,10 +27,13 @@ with subprocess.Popen([exe],stdout=subprocess.PIPE) as proc:
         elif tag=='root':
             roots[int(args[0])]=list(map(int,args[1:]))
     assert proc.wait()==0
-for img,alt,prefs,links in nodes.values():
+for img,alt,prefs,links,directions,previews in nodes.values():
+    assert len(directions)==len(previews)==4
+    assert all(-1<=i<len(links) for i in directions)
+    assert all(-1<=i<len(images) for i in previews)
     assert 0<=img<len(images) and alt in nodes
     for _,_,_,_,next_id,kind in links:
-        assert next_id in nodes or kind in ('resume','home','settings','safe','dialUp','dialDown','center','centerSettings','networkBack','voiceBack')
+        assert next_id in nodes or kind in ('resume','home','settings','safe','dialUp','dialDown','center','centerSettings','networkBack','voiceBack','backDial','overview')
         if kind.startswith('audio'):assert kind in audio
 print(len(nodes),'states,',len(images),'distinct surfaces')
 data=json.dumps(dict(images=images,nodes=nodes,audio=audio,roots=roots),separators=(',',':'))

@@ -21,6 +21,13 @@ p{color:#c3c1d4;line-height:1.85;margin:8px 0;font-size:16px}
 #note{color:#e4dfff;margin:28px 0 0;min-height:3em;font-size:14px}
 button{padding:.8em 1.5em;background:#2b293b;font-size:15px;color:#fff;border-radius:2em;border:1px solid #ffffff1c;cursor:pointer}
 button:hover{background:#47415b}
+#directions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:15px 0}
+#directions button{display:flex;align-items:center;gap:.65em;border-radius:18px;padding:.65em;background:#1b1c2c;border:1px solid #ffffff12}
+#directions button:hover,#directions button:focus-visible{background:#303049}
+#directions span{background:#383154;color:#cbbdff;width:1.8em;height:1.8em;border-radius:50%;line-height:1.7;font-size:18px}
+#directions button:nth-child(2n) span{background:#1e3a3e;color:#74f1ce}
+#directions button:active{transform:scale(.97)}
+#mock{background:#5641cb}
 footer{font-size:13px;color:#9493aa;line-height:1.7;margin-top:24px}
 @media(max-width:760px){
  main{grid-template-columns:1fr;padding:28px 22px;gap:25px;align-content:center}
@@ -30,7 +37,8 @@ footer{font-size:13px;color:#9493aa;line-height:1.7;margin-top:24px}
 <main>
 <section><div class="shell"><div id="glass" aria-label="手表触控预览"><img id="face" alt="SAIL 手表界面" draggable="false"><div id="press" hidden></div></div></div></section>
 <aside><small>SAIL　/　交互预览</small><h1>你好，我是小帆</h1>
-<p>表盘左滑找小帆，右滑打开控制中心。上滑进入学习，下滑也能打开控制中心。</p>
+<p>在手表上滑动，或用方向键试试当前页面的手势。</p>
+<nav id="directions" aria-label="本页可用的滑动手势"></nav>
 <p>在控制中心点“语音唤醒”，开启后试试下方的模拟按钮。预览不会使用麦克风。</p>
 <div id="note" role="status">点击表盘上的按钮开始体验</div>
 <button id="mock" hidden>模拟说“小帆同学”</button> <button id="reset">重新体验</button>
@@ -41,8 +49,35 @@ const {images,nodes,audio,roots}=/*DATA*/;
 const byId=id=>document.getElementById(id),glass=byId('glass'),face=byId('face'),press=byId('press'),note=byId('note')
 let wake=0,centerSettings=false,centerNetwork=false,vertical=false
 let prefs=4,current=roots[4][0],paused=-1,home=-1,player=null,drag=null
+function swipe(index){
+  const node=nodes[current]
+  go(node[3][node[4][index]],index===1)
+}
+function shortcuts(){
+  const labels={assistant:'小帆 AI',overview:'学习一览',learn:'学习',center:'控制中心',
+    backDial:'回到表盘',dialDown:'回到表盘',dialUp:'回到表盘',pause:'暂停练习',help:'看提示'}
+  const nav=byId('directions')
+  nav.replaceChildren()
+  nodes[current][4].forEach((link,index)=>{
+    if(link<0)return
+    const kind=nodes[current][3][link][5]
+    const button=document.createElement('button'),arrow=document.createElement('span')
+    arrow.textContent='←→↑↓'[index]
+    button.append(arrow,labels[kind]||'返回')
+    button.setAttribute('aria-label','左右上下'[index]+'滑，'+(labels[kind]||'返回'))
+    button.onclick=()=>swipe(index)
+    nav.append(button)
+  })
+}
+document.addEventListener('keydown',e=>{
+  const index=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].indexOf(e.key)
+  if(index<0||drag||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return
+  e.preventDefault()
+  swipe(index)
+})
 function show(id,dir=0){
   current=id
+  shortcuts()
   const [img,,setting]=nodes[id]
   if(setting>=0){
     if((setting&1)!==(prefs&1)&&paused>=0){paused=nodes[paused][1];home=nodes[home][1]}
@@ -55,10 +90,11 @@ function show(id,dir=0){
     face.animate([{transform:(vertical?'translateY(':'translateX(')+dir*26+'%)',opacity:.42},{transform:'translate(0)',opacity:1}],{duration:155,easing:'ease-out'})
 }
 function go(link,horizontal=false){
-  if(!link)return
+  if(!link||drag)return
   let [x,y,w,h,id,kind]=link
   if(player)player.pause()
   note.textContent=''
+  if(kind==='overview')note.textContent='左滑回到表盘。有未完成的练习时，可在这里继续。'
   if(kind==='safe'){note.textContent='这是交互预览，不能清除设备数据。';return}
   if(kind==='pause'){paused=current;home=id;note.textContent='已保留进度，点原来的练习可继续。'}
   if(kind==='resume'){id=paused;paused=home=-1}
@@ -70,6 +106,7 @@ function go(link,horizontal=false){
   if(kind==='voiceOff'){wake=0;note.textContent='模拟唤醒已关闭。'}
   if(['dialDown','dialUp','voiceOn','backDial'].includes(kind))id=roots[prefs|wake][0]
   if(['center','voiceOff','voiceBack'].includes(kind))id=roots[prefs|wake][2]
+  if(kind==='overview')id=roots[prefs|wake][paused>=0?4:3]
   if(kind==='learn'&&home>=0)id=home
   if(kind==='guided'&&paused>=0){id=paused;paused=home=-1}
   if(kind==='settings'||kind==='centerSettings'){centerSettings=kind==='centerSettings';id=roots[prefs][1]}
@@ -81,7 +118,7 @@ function go(link,horizontal=false){
     player.play().catch(()=>{note.textContent='请检查浏览器的声音权限。'})
   }
   if(id<0)return
-  const reverse=horizontal||['pause','home','back','center','dialDown','networkBack'].includes(kind)
+  const reverse=horizontal||['overview','backDial','voiceBack','pause','home','back','center','dialDown','networkBack'].includes(kind)
   show(id,kind.startsWith('audio')||nodes[id][2]>=0&&nodes[current][2]>=0?0:reverse?-1:1)
 }
 function point(e){
@@ -90,30 +127,41 @@ function point(e){
 }
 glass.onpointerdown=e=>{
   if(!e.isPrimary)return
-  glass.setPointerCapture(e.pointerId);drag=point(e)
+  glass.setPointerCapture(e.pointerId);drag=point(e);drag.hint=-1
   if(!drag.key)return
   const [x,y,w,h]=drag.key
   Object.assign(press.style,{left:(x-w/2)/4.1+'%',top:(y-h/2)/5.02+'%',width:w/4.1+'%',height:h/5.02+'%'})
   press.hidden=false
 }
+function direction(dx,dy){
+  if(Math.abs(dy)>=94&&Math.abs(dy)>Math.abs(dx)*1.5)return dy<0?2:3
+  if(Math.abs(dx)>=110&&Math.abs(dy)<68)return dx<0?0:1
+  return -1
+}
+function hint(index){
+  const id=nodes[current][5][index]??-1
+  if(drag.hint===id)return
+  drag.hint=id
+  face.src='data:image/png;base64,'+images[id<0?nodes[current][0]:id]
+}
 glass.onpointermove=e=>{
   if(!drag||!e.isPrimary)return
   const p=point(e)
+  hint(direction(p.x-drag.x,p.y-drag.y))
   if(p.key!==drag.key||Math.abs(p.x-drag.x)>32||Math.abs(p.y-drag.y)>32){drag.cancel=true;press.hidden=true}
 }
 glass.onpointerup=e=>{
   if(!drag||!e.isPrimary)return
+  hint(-1)
   const p=point(e),d=drag;drag=null;press.hidden=true
-  const dx=p.x-d.x,dy=p.y-d.y,links=nodes[current][3]
-  if(Math.abs(dy)>=94&&Math.abs(dy)>Math.abs(dx)*1.5)go(links.find(l=>(dy<0?['learn','dialUp']:['center','dialDown']).includes(l[5])))
-  else if(dx<-112&&Math.abs(dy)<68)go(links.find(l=>['help','assistant'].includes(l[5])))
-  else if(dx>108&&Math.abs(dy)<68)go(links.find(l=>l[0]===63||['center','back','dialDown','pause','backDial','voiceBack','dialUp','networkBack','home'].includes(l[5])),true)
-  else if(!d.cancel&&d.key===p.key)go(p.key)
+  const dx=p.x-d.x,dy=p.y-d.y,dir=direction(dx,dy)
+  if(dir>=0)swipe(dir)
+  else if(!d.cancel&&Math.abs(dx)<=32&&Math.abs(dy)<=32&&d.key===p.key)go(p.key)
 }
-glass.onpointercancel=()=>{drag=null;press.hidden=true}
+glass.onpointercancel=()=>{if(drag)hint(-1);drag=null;press.hidden=true}
 glass.onmousemove=e=>{glass.style.cursor=point(e).key?'pointer':'default'}
 byId('mock').onclick=()=>{if(wake)go(nodes[current][3].find(l=>l[5]==='assistant'))}
-byId('reset').onclick=()=>{wake=0;player?.pause();prefs=4;paused=home=-1;show(roots[4][0]);note.textContent='点击表盘上的按钮开始体验'}
+byId('reset').onclick=()=>{drag=null;press.hidden=true;wake=0;player?.pause();prefs=4;paused=home=-1;show(roots[4][0]);note.textContent='点击表盘上的按钮开始体验'}
 show(current)
 </script>
 </html>

@@ -68,6 +68,9 @@ int visit(Study s,unsigned prefs){
     int dest=-1;
     Str kind="tap";
     if(a==A::Center)kind="center";
+    else if(a==A::Overview)kind="overview";
+    else if(a==A::Resume)kind="resume";
+    else if(a==A::Back&&s.page==Page::Overview)kind="backDial";
     else if(a==A::Back&&s.page==Page::WakePanel)kind="voiceBack";
     else if(a==A::Settings)kind=s.page==Page::Center?"centerSettings":"settings";
     else if(a==A::Back&&s.page==Page::Settings)kind="home";
@@ -91,6 +94,7 @@ int visit(Study s,unsigned prefs){
         ui.navigate(next,a,626);
         if(a==A::Help)kind="help";
         if(a==A::AI)kind="assistant";
+        if(a==A::Quick&&s.page==Page::Overview)kind="sprint";
         if(a==A::ToggleWake)kind=ui.wakeEnabled?"voiceOn":"voiceOff";
         if(a==A::Learn)kind="learn";
         if(a==A::Guided)kind="guided";
@@ -106,7 +110,19 @@ int visit(Study s,unsigned prefs){
     links+="["+std::to_string(r.x)+","+std::to_string(r.y)+","+std::to_string(r.w)+","+std::to_string(r.h)+","+std::to_string(dest)+",\""+kind+"\"]";
   }
   int alternate=preferences?id:visit(s,prefs^1);
-  printf("node %d [%d,%d,%d,[%s]]\n",id,img,alternate,preferences?int(prefs&15):-1,links.c_str());
+  // Use exactly the same directional actions as the watch, even on subpages.
+  Str directions,previews;
+  for(auto a:{f.left,f.right,f.up,f.down}){
+    int index=-1,preview=-1;
+    for(int i=0;i<f.count;i++)if(f.areas[i].action==a){index=i;break;}
+    if(s.page==Page::Dial&&index>=0){
+      f.dragHint=a;f.draw(s);preview=snapshot();
+    }
+    if(!directions.empty()){directions+=",";previews+=",";}
+    directions+=std::to_string(index);previews+=std::to_string(preview);
+  }
+  printf("node %d [%d,%d,%d,[%s],[%s],[%s]]\n",id,img,alternate,preferences?int(prefs&15):-1,
+    links.c_str(),directions.c_str(),previews.c_str());
   return id;
 }
 int main(){
@@ -118,7 +134,11 @@ int main(){
     int settings=visit(s,p);
     s.page=Page::Center;
     int center=visit(s,p);
-    printf("root %d %d %d %d\n",p,home,settings,center);
+    s.page=Page::Overview;
+    int overview=visit(s,p);
+    s.suspended=Page::Question;
+    int resume=visit(s,p);
+    printf("root %d %d %d %d %d %d\n",p,home,settings,center,overview,resume);
   }
   for(int i:{0,3,5}){
     auto length=pcmOffset[i+1]-pcmOffset[i];

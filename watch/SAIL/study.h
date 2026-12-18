@@ -3,7 +3,7 @@
 #include <string>
 #include <array>
 
-enum class Page {Dial, Center, WakePanel, Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach, Settings, Network, Switch, Reset, Update};
+enum class Page {Dial, Overview, Center, WakePanel, Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach, Settings, Network, Switch, Reset, Update};
 struct Card {
   int subject=0,row=0,reason=0;
 };
