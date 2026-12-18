@@ -12,7 +12,7 @@ static int position(const Study &s,int slot){
 int main(){
   Study legacy;
   legacy.startQuick(true,0);
-  assert(legacy.page==Page::Home);
+  assert(legacy.page==Page::Dial);
   for(unsigned mask=0;mask<64;mask++){
     Study s;
     s.available=true;

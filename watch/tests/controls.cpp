@@ -19,7 +19,36 @@ int main(){
     Action a=g.release(f);assert(a==expected);
     f.navigate(s,a,626);draw();
   };
+  assert(s.page==Page::Dial);
+  Calendar leap{20240228,86399};
+  leap.advance(1);assert(leap.date==20240229&&leap.weekday()==4);
+  leap.advance(86400);assert(leap.date==20240301&&leap.seconds==0);
+  Calendar nextYear{20261231,86390};nextYear.advance(20);
+  assert(nextYear.date==20270101&&nextYear.seconds==10);
+  uint8_t buffer[7];nextYear.encode(buffer);
+  assert(Calendar::decode(buffer).date==20270101);
+  buffer[0]|=128;assert(!Calendar::decode(buffer).valid());
+  Coach coach;
+  for(int i=0;i<16;i++){coach.observe(0,true);coach.observe(1,false);}
+  assert(coach.mastery(0)>coach.mastery(1));
+  assert(coach.rank({Card{0,0,4},Card{1,0,4},Card{0,1,4}})[0].subject==1);
+  assert(coach.rank({Card{0,0,1},Card{1,0,4},Card{0,1,4}})[0].subject==0);
+  auto swipe=[&](int from,int to,A expected){
+    draw();g.start(f,180,from);g.move(f,183,to);
+    auto action=g.release(f);assert(action==expected);
+    f.navigate(s,action,626);draw();
+  };
+  swipe(120,357,A::Center);swipe(331,110,A::Back);
+  tap(205,303,A::AI);tap(205,345,A::Guide);tap(205,423,A::Step);
+  tap(60,61,A::Back);tap(60,61,A::Back);
+  swipe(356,109,A::Learn);
   tap(191,160,A::Quick);
+  g.start(f,345,280);g.move(f,126,264);assert(g.release(f)==A::Help);
+  Study helper=s;
+  f.navigate(helper,A::Help,0);assert(helper.assisted&&helper.page==Page::Guide);
+  f.draw(helper);f.navigate(helper,A::Back,0);
+  assert(helper.page==Page::Question&&helper.suspended==Page::Home);
+  draw();
   assert(f.at(207,260)==A::None);
   tap(301,170,A::Reveal);
   g.start(f,202,263);g.move(f,209,342);g.move(f,202,263);

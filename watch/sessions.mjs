@@ -7,7 +7,7 @@ function check(ok){
  if(!ok)throw Error('请检查手表配对、题库版本和答题信息。')
 }
 
-export function createNetwork(clock=Date.now){
+export function createNetwork(clock=Date.now,coach=null){
  const hub=createWebNetwork(clock)
  const tickets=new Map()
  function issue(grant){
@@ -40,7 +40,7 @@ export function createNetwork(clock=Date.now){
     check(options.includes(answer)&&ok===(answer===options[0]))
    }
    try{
-    result=hub.exchange(token,{active,id,action:{type:'attempt',self,deck,mode,row,ok}})
+    result=hub.exchange(token,{active,id,action:{type:'attempt',self,deck,mode,row,ok,hint:action.hint===true}})
     if(!result)return null
     accepted=true
    }catch(error){
@@ -49,7 +49,19 @@ export function createNetwork(clock=Date.now){
     if(!watchLock(result.view,result.view.people[0],new Date(clock())))throw error
    }
   }
-  return {...watchView(result.view,result.view.people[0],new Date(clock())),accepted}
+  const student=result.view.people[0]
+  const reply={...watchView(result.view,student,new Date(clock()),packet.dial===1),accepted}
+  if(!reply.lock&&packet.dial===1&&coach?.enabled){
+   reply.model=true
+   if(packet.ask){
+    check(Array.isArray(packet.ask)&&packet.ask.length===3&&packet.ask.every(Number.isInteger))
+    const [d,r,kind]=packet.ask
+    const row=cards(student)[d]?.[r]
+    check(row&&(kind===0||kind===1))
+    reply.reply=coach.ask(row,kind===1)
+   }
+  }
+  return reply
  }
  return {...hub,issue,join,exchange,clear(){tickets.clear();hub.clear()}}
 }

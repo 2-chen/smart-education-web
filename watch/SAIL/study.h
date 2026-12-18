@@ -3,7 +3,7 @@
 #include <string>
 #include <array>
 
-enum class Page {Home, Question, Answer, Result, Finish, Teach, Settings, Network, Switch, Reset, Update};
+enum class Page {Dial, Center, Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach, Settings, Network, Switch, Reset, Update};
 struct Card {
   int subject=0,row=0,reason=0;
 };
@@ -17,8 +17,75 @@ struct Notebook {
     return cursor[0]<16&&cursor[1]<64&&first<2&&!(errors[0]>>16);
   }
 };
+// Bayesian knowledge tracing. Use the last 12 outcomes of each skill,
+// oldest first. Leading 1 is a sentinel, not a correct answer.
+struct Coach {
+  uint16_t evidence[2]={1,1};
+  void observe(int d,bool ok){
+    evidence[d]=(evidence[d]<<1)|ok;
+    if(evidence[d]>=8192)evidence[d]=4096|(evidence[d]&4095);
+  }
+  float mastery(int d)const{
+    float prior=.35f;
+    int mask=4096;
+    while(mask>1&&mask>evidence[d])mask>>=1;
+    for(mask>>=1;mask;mask>>=1){
+      bool ok=evidence[d]&mask;
+      float known=prior*(ok?.9f:.1f),unknown=(1-prior)*(ok?.3f:.7f);
+      float posterior=known/(known+unknown);
+      prior=.12f+.88f*posterior;
+    }
+    return prior;
+  }
+  Plan rank(Plan cards)const{
+    auto score=[&](Card c){
+      int tier=c.reason==1||c.reason==2||c.reason==5?0:c.reason==3?1:2;
+      return tier+mastery(c.subject);
+    };
+    for(int i=1;i<3;i++)if(score(cards[i])<score(cards[0]))std::swap(cards[0],cards[i]);
+    return cards;
+  }
+};
+struct Journal{
+  Coach coach;
+  int day=0;
+  unsigned done=0;
+  void changeDay(int date){
+    if(date>0&&day!=date){day=date;done=0;}
+  }
+};
 struct Study {
-  Page page=Page::Home;
+  Page page=Page::Dial,settingParent=Page::Home;
+  Journal journal;
+  Plan recommendation{};
+  int step=0,topic=0;
+  std::string explanation;
+  bool asking=false,fromQuestion=false,assisted=false,sawGuide=false;
+  void consult(bool bound){
+    fromQuestion=false;sawGuide=false;
+    recommendation=journal.coach.rank(bound?suggested:localPlan());
+    if(suspended!=Page::Home)recommendation[0]={subject,row,4};
+    step=0;page=Page::Assistant;
+  }
+  void help(){
+    suspended=Page::Question;fromQuestion=true;
+    recommendation[0]={subject,row,reason};
+    step=0;assisted=true;
+    if(!subject)revealed=true;
+    page=Page::Guide;
+  }
+  void guided(bool bound,unsigned randomSeed){
+    if(suspended!=Page::Home){open(quick?2:subject,bound,randomSeed);return;}
+    if(bound&&!available)return;
+    auto keep=suggested;
+    suggested=recommendation;
+    available=true;
+    startQuick(true,randomSeed);
+    assisted=sawGuide;
+    if(!subject)revealed=true;
+    suggested=keep;
+    available=bound;
+  }
   Page suspended=Page::Home,networkParent=Page::Settings;
   int requested=0;
   bool paused(int mode)const{
@@ -26,7 +93,7 @@ struct Study {
   }
   void leave(){
     if(!pending.empty())return;
-    if(practicing()&&page!=Page::Teach)suspended=page;
+    if(page==Page::Question||page==Page::Answer||page==Page::Result)suspended=page;
     page=Page::Home;
   }
   void open(int mode,bool bound,unsigned randomSeed){
@@ -60,7 +127,7 @@ struct Study {
   const char *side(int i) const {return subject ? maths[row][i] : english[row][i];}
   const char *quiz(int i) const {return subject ? timesQuiz[row][i] : wordsQuiz[row][i];}
   bool practicing() const {
-    return page==Page::Question || page==Page::Answer || page==Page::Result || page==Page::Teach;
+    return page==Page::Assistant||page==Page::Guide||page==Page::Model||page==Page::Question || page==Page::Answer || page==Page::Result || page==Page::Teach;
   }
   Plan localPlan()const{
     Plan plan;
@@ -98,6 +165,7 @@ struct Study {
   bool listen()const{return quick&&!subject&&!revealed&&heard;}
   void advance(bool bound) {
     if(done>=limit&&(!quick||retried>=missed)){page=Page::Finish;return;}
+    assisted=false;
     if(quick){
       Card card=correcting()?retry[retried]:round[done];
       subject=card.subject;row=card.row;reason=card.reason;
@@ -130,6 +198,7 @@ struct Study {
     correct=ok;
     pending=id;
     if(id.empty()){
+      journal.done++;if(!assisted||!ok)journal.coach.observe(subject,ok);
       uint64_t mask=uint64_t(1)<<row;
       if(ok)book.errors[subject]&=~mask;
       else book.errors[subject]|=mask;

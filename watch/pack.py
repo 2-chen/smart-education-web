@@ -22,7 +22,7 @@ with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=8) as archive
     for name in ['sessions.mjs','vendor/qrcode.mjs','vendor/LICENSE-qrcode']:
         include('tools/'+name)
     for name in ['README.md','RESEARCH.md','preview.png','LICENSE-ES8311','LICENSE-font','vendor/esptool.js',
-                 'connect.mjs','connect.html','sessions.mjs','watch.mjs','package.json',
+                 'connect.mjs','tutor.mjs','connect.html','sessions.mjs','watch.mjs','package.json',
                  'vendor/LICENSE-esptool-js','vendor/LICENSE-pako','vendor/LICENSE-atob-lite']:
         include(here/name)
     for name in ['SAIL-USB.bin','SAIL-OTA.bin','firmware.sha256','firmware.mjs','update.mjs','Start.cmd','Update.cmd']:

@@ -15,6 +15,13 @@ section{align-items:stretch;gap:22px}section .panel{flex:1;min-width:290px}.line
  <button class="primary" id="install">选择 USB 串口并烧录</button>
  <p id="progress" role="status"></p>
 </details>
+<details class="panel">
+ <summary>手表校时与小帆 AI</summary>
+ <p>离线使用时可通过 USB 将电脑本地日期和时间写入手表，无需绑定学生。联网配对后会自动校时。</p>
+ <button id="clock" class="soft">通过 USB 校时</button><p id="clockResult" role="status"></p>
+ <p>小帆默认在手表上选题并提供分步提示。可选的“换种讲法”和“举个例子”需要在本机安装并运行 Ollama，预先执行 <code>ollama pull qwen2.5:1.5b</code>。只向本机模型发送内置题目、标准答案与讲解要求。生成的解释可能出错。</p>
+ <button id="model" class="soft">开启电脑 AI 讲解</button><p id="aiResult" role="status"></p>
+</details>
 <div class="panel"><div class="top"><b id="network">正在连接</b><div class="inline"><select id="address" aria-label="网络地址"></select><button class="soft" id="switch">开启局域网</button></div></div>
 <small>同一电脑直接打开配对链接。其他设备需连接同一可信 Wi-Fi，再开启局域网扫码。演示使用 HTTP 明文传输，只用虚构资料。切换或关闭网络会断开所有已配对设备。</small></div>
 <section><form class="panel" id="settings"><h2>添加一个角色或设备</h2><label>角色<select name="role"><option value="student">学生设备</option><option value="parent">家长</option><option value="teacher">教师</option><option value="school">学校</option></select></label>
@@ -72,6 +79,7 @@ async function load(op){
  try{
   const first=!data
   data=await request(op)
+  $('model').textContent=data.model?'关闭电脑 AI 讲解':'开启电脑 AI 讲解'
   if(first){students();controls()}
   if(first||op){
    $('address').replaceChildren(...data.interfaces.map(ip=>new Option(ip)))
@@ -96,15 +104,24 @@ f.onsubmit=async ev=>{
   const input=$('pair').querySelector('input');input.value=address;input.onclick=()=>input.select()
  }catch(err){$('pair').textContent=err.message}
 }
-$('sendWatch').onclick=async()=>{
- const status=$('usbStatus'),button=$('sendWatch')
+$('model').onclick=async()=>{
+ const wanted=!data?.model
+ $('model').disabled=true
+ await load({op:'model',enabled:wanted})
+ $('aiResult').textContent=data?.model?'电脑 AI 已开启。绑定后点小帆的提示即可使用。':wanted?'未检测到本机模型，请检查 Ollama。':'已关闭电脑 AI。'
+ $('model').disabled=false
+}
+$('clock').onclick=()=>serial(true)
+$('sendWatch').onclick=()=>serial(false)
+async function serial(clockOnly){
+ const status=$(clockOnly?'clockResult':'usbStatus'),button=$(clockOnly?'clock':'sendWatch')
  let port,reader,writer,timer,expired=false
  try{
   if(!navigator.serial)throw Error('请在本机使用 Chrome 或 Edge 打开配对台。')
-  if(!data?.ip)throw Error('请先开启局域网。')
+  if(!clockOnly&&!data?.ip)throw Error('请先开启局域网。')
   const ssid=$('ssid').value,pass=$('wifiKey').value
   const encode=s=>new TextEncoder().encode(s)
-  if(encode(ssid).length>32||encode(pass).length>63||(!ssid&&pass))throw Error('请检查 Wi-Fi 名称和密码长度。')
+  if(!clockOnly&&(encode(ssid).length>32||encode(pass).length>63||(!ssid&&pass)))throw Error('请检查 Wi-Fi 名称和密码长度。')
   const student={group:e.group.value,index:Number(e.index.value)}
   button.disabled=true
   port=await navigator.serial.requestPort({filters:[{usbVendorId:0x303a}]})
@@ -135,6 +152,15 @@ $('sendWatch').onclick=async()=>{
   const probe=()=>send({hello:nonce}).catch(()=>{})
   const repeat=setInterval(probe,1200)
   try{await probe();while(await receive()!==nonce){}}finally{clearInterval(repeat)}
+  if(clockOnly){
+   const now=new Date()
+   await send({date:now.getFullYear()*10000+(now.getMonth()+1)*100+now.getDate(),seconds:now.getHours()*3600+now.getMinutes()*60+now.getSeconds()})
+   let code
+   do{code=await receive()}while(code===nonce)
+   if(code!=='TIME')throw Error('校时失败，请检查 RTC 与固件版本。')
+   status.textContent='手表时间已同步。'
+   return
+  }
   const {address}=await request({...student,op:'issue',role:'student',device:'watch'})
   const url=new URL(address)
   if(url.hostname!==data.ip)throw Error('局域网已切换，请重试。')
@@ -177,7 +203,7 @@ $('install').onclick=async()=>{
    compress:true,eraseAll:false,calculateMD5Hash:()=>md5,
    reportProgress:(_,n,total)=>{status.textContent='写入中 '+Math.floor(100*n/total)+'%，请勿拔线。'}})
   await loader.after()
-  status.textContent='写入校验完成。若手表没有自动重启，请重新上电。看到「腕上三题」就能离线试用。联网时请开启局域网，选择学生设备和学习手表。'
+  status.textContent='写入校验完成。若手表没有自动重启，请重新上电。看到表盘后可展开“手表校时与小帆 AI”校时，点光球或上滑开始练习。联网时请开启局域网，选择学生设备和学习手表。'
  }catch(err){status.textContent=err.name==='NotFoundError'?'未选择串口。':'烧录未完成。请按住 BOOT 重新接入 USB 后再试。'+err.message}
  finally{
   if(transport)await transport.disconnect().catch(()=>{})

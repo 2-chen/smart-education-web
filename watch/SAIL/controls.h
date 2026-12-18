@@ -5,7 +5,7 @@
 enum class Action {
   None,Back,Quick,Words,Times,Settings,Network,Silent,Motion,Brightness,
   Update,Clear,Erase,Replace,Speak,Reveal,ChoiceA,ChoiceB,ChoiceC,Flip,
-  Miss,Know,Next,Teach,Hint,Repeat
+  Miss,Know,Next,Teach,Hint,Repeat,Learn,Center,AI,Guide,Guided,Step,Ask,Example,Help
 };
 
 struct PreferencesUI {
@@ -24,6 +24,7 @@ struct Controls {
   struct Area{Action action;int x,y,w,h;};
   Area areas[12];
   int count=0;
+  Action up=Action::None,down=Action::None;
   Action pressed=Action::None;
   void add(Action a,int x,int y,int w,int h){
     if(a!=Action::None&&count<12)areas[count++]={a,x,y,w,h};
@@ -56,8 +57,54 @@ struct Gesture {
   }
   Action release(Controls &ui){
     down=false;ui.pressed=Action::None;
+    if(abs(dy)>=94&&abs(dy)>abs(dx)*3/2){
+      auto direction=dy<0?ui.up:ui.down;
+      if(ui.contains(direction))return direction;
+      return Action::None;
+    }
+    if(dx<-112&&abs(dy)<65&&ui.contains(Action::Help))return Action::Help;
     if(x<55&&dx>108&&abs(dy)<68&&ui.contains(Action::Back))return Action::Back;
     if(cancelled||ui.at(x,y)!=target)return Action::None;
     return target;
+  }
+};
+
+// Local wall time, shared by USB sync, pairing service and PCF85063.
+struct Calendar{
+  int date=0,seconds=0;
+  static int length(int year,int month){
+    const int days[]={0,31,28,31,30,31,30,31,31,30,31,30,31};
+    if(month<1||month>12)return 0;
+    return days[month]+(month==2&&year%4==0);
+  }
+  bool valid()const{
+    return date>=20000101&&date<=20991231&&date%100>0&&date%100<=length(date/10000,date/100%100)&&seconds>=0&&seconds<86400;
+  }
+  int weekday()const{
+    const int shift[]={0,3,2,5,0,3,5,1,4,6,2,4};
+    int m=date/100%100,y=date/10000-(m<3);
+    return valid()?(y+y/4-y/100+y/400+shift[m-1]+date%100)%7:0;
+  }
+  void advance(unsigned delta){
+    if(!valid())return;
+    seconds+=delta;
+    while(seconds>=86400){
+      seconds-=86400;
+      int m=date/100%100,y=date/10000;
+      if(date%100<length(y,m))date++;
+      else date=m==12?(y+1)*10000+101:(date/100+1)*100+1;
+    }
+  }
+  static int decimal(int b){return b/16*10+b%16;}
+  static uint8_t bcd(int n){return n/10*16+n%10;}
+  static Calendar decode(const uint8_t *r){
+    if(r[0]&0x80)return {};
+    Calendar c{20000000+10000*decimal(r[6])+100*decimal(r[5]&31)+decimal(r[3]&63),
+        decimal(r[2]&63)*3600+decimal(r[1]&127)*60+decimal(r[0]&127)};
+    return c.valid()?c:Calendar{};
+  }
+  void encode(uint8_t *r)const{
+    r[0]=bcd(seconds%60);r[1]=bcd(seconds/60%60);r[2]=bcd(seconds/3600);
+    r[3]=bcd(date%100);r[4]=weekday();r[5]=bcd(date/100%100);r[6]=bcd(date/10000-2000);
   }
 };

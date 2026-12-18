@@ -6,11 +6,12 @@ import {fileURLToPath} from 'node:url'
 import {networkInterfaces} from 'node:os'
 import {execFile} from 'node:child_process'
 import qrcode from '../tools/vendor/qrcode.mjs'
+import {tutor} from './tutor.mjs'
 import {createNetwork} from './sessions.mjs'
 
 const root=fileURLToPath(new URL('../docs/',import.meta.url))
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.m4a':'audio/mp4','.wasm':'application/wasm'}
-const admin=randomBytes(32).toString('base64url'),hub=createNetwork()
+const admin=randomBytes(32).toString('base64url'),coach=tutor(),hub=createNetwork(Date.now,coach)
 const available=()=>Object.values(networkInterfaces()).flat().filter(x=>x.family==='IPv4'&&!x.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address)).map(x=>x.address)
 const loopback='127.0.0.1'
 let lan=null,ip='',port
@@ -39,6 +40,7 @@ async function handler(req,res){
    for await(const chunk of req){raw+=chunk;if(raw.length>36000)return json(413,{})}
    const data=JSON.parse(raw),token=req.headers.authorization?.replace(/^Bearer /,'')
    if(local&&token===admin){
+    if(data.op==='model')await coach.enable(data.enabled===true)
     if(data.op==='network')await setLAN(data.address)
     if(data.op==='revoke')hub.revoke(data.id)
     if(data.op==='clear')hub.clear()
@@ -48,11 +50,11 @@ async function handler(req,res){
      const qr=qrcode(0,'M');qr.addData(address);qr.make()
      return json(200,{address,qr:qr.createDataURL(5,20)})
     }
-    return json(200,{...hub.roster(),ip,interfaces:available()})
+    return json(200,{...hub.roster(),model:coach.enabled,ip,interfaces:available()})
    }
    if(data.ticket){
     const issued=hub.join(data.ticket,data.watch===1)
-    return json(200,{token:issued,...hub.exchange(issued,{watch:data.watch,active:data.active})})
+    return json(200,{token:issued,...hub.exchange(issued,{watch:data.watch,active:data.active,dial:data.dial})})
    }
    const result=hub.exchange(token,data)
    return result?json(200,result):json(401,{})

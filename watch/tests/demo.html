@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>SAIL · 腕上三题</title>
+<title>SAIL · 小帆 AI</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at 25% 40%,#24213f,transparent 58%),#0b0b13;color:#f9f8ff;font-family:system-ui,"Microsoft YaHei",sans-serif}
@@ -29,16 +29,17 @@ footer{font-size:13px;color:#9493aa;line-height:1.7;margin-top:24px}
 </style>
 <main>
 <section><div class="shell"><div id="glass" aria-label="手表触控预览"><img id="face" alt="SAIL 手表界面" draggable="false"><div id="press" hidden></div></div></div></section>
-<aside><small>SAIL　/　交互预览</small><h1>腕上三题</h1>
-<p>点一下帆船，试试听音选义和小数乘法。答错也没关系，补练时留意答案位置的变化。</p>
-<p>从表盘左边缘向右滑，或点左上角返回。想安静练习，可以在系统设置里打开静音。</p>
+<aside><small>SAIL　/　交互预览</small><h1>你好，我是小帆</h1>
+<p>点表盘中央的光球，让小帆带你练三题。答题遇到困难时，向左滑动，看看分步提示。</p>
+<p>从表盘上滑进入学习，下滑打开控制中心。也可以点击底部按钮，或从左边缘右滑返回。</p>
 <div id="note" role="status">点击表盘上的按钮开始体验</div>
 <button id="reset">重新体验</button>
-<footer>固件画面 · 410 × 502<br>使用固定示例题，单科翻卡各展示一题。时间、连接和设置均为模拟，无需联网，不会写入手表。</footer></aside>
+<footer>固件画面 · 410 × 502<br>使用固定示例题，单科翻卡各展示一题。预览仅含本机提示。时间、电量、进度和连接均为模拟，无需联网，不会写入手表。</footer></aside>
 </main>
 <script>
 const {images,nodes,audio,roots}=/*DATA*/;
 const byId=id=>document.getElementById(id),glass=byId('glass'),face=byId('face'),press=byId('press'),note=byId('note')
+let centerSettings=false,centerNetwork=false,vertical=false
 let prefs=4,current=roots[4][0],paused=-1,home=-1,player=null,drag=null
 function show(id,dir=0){
   current=id
@@ -50,7 +51,7 @@ function show(id,dir=0){
   face.src='data:image/png;base64,'+images[img]
   face.style.filter='brightness('+[.64,1,1.18][prefs>>2]+')'
   if(dir&&!(prefs&2)&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
-    face.animate([{transform:'translateX('+dir*26+'%)',opacity:.42},{transform:'translateX(0)',opacity:1}],{duration:155,easing:'ease-out'})
+    face.animate([{transform:(vertical?'translateY(':'translateX(')+dir*26+'%)',opacity:.42},{transform:'translate(0)',opacity:1}],{duration:155,easing:'ease-out'})
 }
 function go(link){
   if(!link)return
@@ -61,14 +62,21 @@ function go(link){
   if(kind==='pause'){paused=current;home=id;note.textContent='已保留进度，点原来的练习可继续。'}
   if(kind==='resume'){id=paused;paused=home=-1}
   if(kind==='replace')paused=home=-1
-  if(kind==='settings')id=roots[prefs][1]
-  if(kind==='home')id=home>=0?home:roots[prefs][0]
+  vertical=['dialDown','dialUp','learn','center'].includes(kind)
+  if(kind==='dialDown'||kind==='dialUp')id=roots[prefs][0]
+  if(kind==='center')id=roots[prefs][2]
+  if(kind==='learn'&&home>=0)id=home
+  if(kind==='guided'&&paused>=0){id=paused;paused=home=-1}
+  if(kind==='settings'||kind==='centerSettings'){centerSettings=kind==='centerSettings';id=roots[prefs][1]}
+  if(kind==='network'||kind==='centerNetwork')centerNetwork=kind==='centerNetwork'
+  if(kind==='networkBack')id=roots[prefs][centerNetwork?2:1]
+  if(kind==='home')id=centerSettings?roots[prefs][2]:home>=0?home:nodes[roots[prefs][0]][3].find(r=>r[5]==='learn')[4]
   if(kind.startsWith('audio')){
     player=new Audio('data:audio/wav;base64,'+audio[kind])
     player.play().catch(()=>{note.textContent='请检查浏览器的声音权限。'})
   }
   if(id<0)return
-  const reverse=['pause','home','back'].includes(kind)
+  const reverse=['pause','home','back','center','dialDown','networkBack'].includes(kind)
   show(id,kind.startsWith('audio')||nodes[id][2]>=0&&nodes[current][2]>=0?0:reverse?-1:1)
 }
 function point(e){
@@ -91,7 +99,10 @@ glass.onpointermove=e=>{
 glass.onpointerup=e=>{
   if(!drag||!e.isPrimary)return
   const p=point(e),d=drag;drag=null;press.hidden=true
-  if(d.x<55&&p.x-d.x>108&&Math.abs(p.y-d.y)<68)go(nodes[current][3].find(l=>l[0]===63||l[5]==='back'))
+  const dx=p.x-d.x,dy=p.y-d.y,links=nodes[current][3]
+  if(Math.abs(dy)>94&&Math.abs(dy)>Math.abs(dx)*1.5)go(links.find(l=>(dy<0?['learn','dialUp']:['center','dialDown']).includes(l[5])))
+  else if(dx<-112&&Math.abs(dy)<65)go(links.find(l=>l[5]==='help'))
+  else if(d.x<55&&p.x-d.x>108&&Math.abs(p.y-d.y)<68)go(nodes[current][3].find(l=>l[0]===63||l[5]==='back'||l[5]==='dialDown'))
   else if(!d.cancel&&d.key===p.key)go(p.key)
 }
 glass.onpointercancel=()=>{drag=null;press.hidden=true}

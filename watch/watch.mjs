@@ -50,10 +50,22 @@ export function quiz(deck,rows,i){
  return [answer,String(x*y/10),String((x+1)*y/100),x+' × '+y+' = '+x*y]
 }
 
-export function watchView(room,p,now){
+// A 13-bit shift register encodes up to 12 attempts plus a sentinel.
+export function dialStats(p){
+ const decks=apps(p)
+ const done=decks.reduce((n,a)=>n+Math.min(a.goal,count(p,a)),0)
+ return [done,decks.reduce((n,a)=>n+a.goal,0),...decks.map(app=>
+  logs(p,app).filter(l=>!l.partial&&(!l.usedHint||!l.ok)).slice(-12)
+   .reduce((bits,l)=>bits*2+Number(l.completedOK??l.ok),1))]
+}
+export function watchView(room,p,now,dial=false){
  const lock=watchLock(room,p,now)
  const time=now.getHours()*3600+now.getMinutes()*60+now.getSeconds()
  const view={watch:1,time,lock,version:version(p)}
+ if(dial){
+  view.date=now.getFullYear()*10000+(now.getMonth()+1)*100+now.getDate()
+  if(!lock)view.progress=dialStats(p)
+ }
  if(!lock)view.sprint=sprint(p)
  if(!lock)view.next=apps(p).map(app=>{
   const q=nextRow(p,app)

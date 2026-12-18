@@ -30,7 +30,7 @@ with subprocess.Popen([exe],stdout=subprocess.PIPE) as proc:
 for img,alt,prefs,links in nodes.values():
     assert 0<=img<len(images) and alt in nodes
     for _,_,_,_,next_id,kind in links:
-        assert next_id in nodes or kind in ('resume','home','settings','safe')
+        assert next_id in nodes or kind in ('resume','home','settings','safe','dialUp','dialDown','center','centerSettings','networkBack')
         if kind.startswith('audio'):assert kind in audio
 print(len(nodes),'states,',len(images),'distinct surfaces')
 data=json.dumps(dict(images=images,nodes=nodes,audio=audio,roots=roots),separators=(',',':'))

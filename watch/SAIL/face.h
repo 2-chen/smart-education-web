@@ -58,6 +58,16 @@ struct Face : Controls {
     for(const char *p=s.c_str();*p;){
       unsigned codepoint=decode(p);
       auto g=std::lower_bound(font,end,codepoint,[](const Glyph& a,unsigned b){return a.code<b;});
+      if((g==end||g->code!=codepoint)&&size==23&&codepoint>=0x4e00&&codepoint<0xa000){
+        auto last=hanCodes+sizeof(hanCodes)/sizeof(*hanCodes);
+        auto k=std::lower_bound(hanCodes,last,codepoint);
+        if(k!=last&&*k==codepoint){
+          const char *bits=hanBits+72*(k-hanCodes);
+          if(paint)for(int j=0;j<24;j++)for(int i=0;i<24;i++)
+            if(bits[j*3+i/8]&(128>>(i%8)))dot(x+w+i,y-12+j,c);
+          w+=24;continue;
+        }
+      }
       if(g==end||g->code!=codepoint)g=font+('?'-32);
       if(paint)for(int j=0;j<g->h;j++)for(int i=0;i<g->w;i++)
         dot(x+w+g->x+i,y+size*37/100+g->y+j,c,mask[g->offset+j*g->w+i]);
@@ -137,10 +147,145 @@ struct Face : Controls {
     label(title,61,29,tone,205,detail.empty()?204:185);
     if(!detail.empty())label(detail,61,23,muted,333,84);
   }
+  Calendar calendar;
+  int battery=-1,goal=14;
+  bool charging=false,model=false;
+  void orbAt(int y,bool small){
+    int w=small?82:196;
+    const auto *art=small?miniOrb:orb;
+    for(int j=0;j<w;j++){
+      int cut=small?0:9;
+      if(j>=cut&&j<w-cut)std::copy_n(art+j*w,w,pixels+W*(y-w/2+j)+205-w/2);
+    }
+  }
+  void charge(int x,int y){
+    unsigned c=battery<0?muted:charging?mint:battery<=15?red:white;
+    tile(x,y,48,24,7,c);tile(x,y,44,20,5,bg);
+    tile(x+27,y,4,10,2,c);
+    if(battery>0){
+      int w=std::max(4,battery*40/100)&~1;
+      tile(x-20+w/2,y,w,16,std::min(4,w/2),c);
+    }
+    label(battery<0?"--%":std::to_string(battery)+"%",y,23,c,x-63);
+    if(charging){
+      disc(x,y,9,bg);
+      line(x+2,y-7,x-3,y,mint,1);line(x-3,y,x+3,y,mint,1);line(x+3,y,x-2,y+7,mint,1);
+    }
+  }
+  void dial(const Study &s){
+    const char *days[]={"日","一","二","三","四","五","六"};
+    int date=calendar.date;
+    Text day=calendar.valid()?std::to_string(date/100%100)+"月"+std::to_string(date%100)+"日 周"+days[calendar.weekday()]:"请用 USB 校时";
+    label(day,47,23,ink,134,184);
+    charge(316,47);
+    int x=72;
+    for(char ch:time){
+      int index=ch==':'?10:ch=='-'?11:ch-'0';
+      int advance=ch==':'?30:59;
+      for(int j=0;j<100;j++)for(int i=0;i<64;i++)
+        dot(x+(advance-64)/2+i,66+j,0xffffff-0x010100*(std::max(0,j-38)/3),digits[j*768+index*64+i]);
+      x+=advance;
+    }
+    bool progress=goal>0;
+    orbAt(307,false);
+    tile(205,194,274,44,22,0x16192a);
+    arc(100,194,11,3.15f,0x394356);
+    if(progress){
+      float angle=6.283f*std::min(s.journal.done,unsigned(goal))/goal;
+      for(float a=0;a<angle;a+=.05f)disc(100+int(std::round(11*sinf(a))),194-int(std::round(11*cosf(a))),2,mint);
+    }
+    label(progress?(calendar.valid()?"今日学习":"本次学习"):"等待同步",193,23,ink,171);
+    label(progress?std::to_string(std::min(s.journal.done,unsigned(goal)))+" / "+std::to_string(goal):"--",193,23,mint,277,110);
+    label("小帆 AI",401,29,white);
+    add(A::AI,205,318,340,204);
+    for(int i=0;i<2;i++){
+      int center=i?274:136,sign=i?1:-1;
+      tile(center,455,126,54,27,soft);
+      line(center-40,455-4*sign,center-32,455+4*sign,i?blue:lilac);
+      line(center-32,455+4*sign,center-24,455-4*sign,i?blue:lilac);
+      label(i?"控制":"学习",454,23,ink,center+13);
+      add(i?A::Center:A::Learn,center,455,132,68);
+    }
+    up=A::Learn;down=A::Center;
+  }
+  void center(){
+    top("控制中心");
+    down=A::None;up=A::Back;
+    tile(205,149,358,82,29,soft);
+    wifi(68,149,ip.empty()?muted:mint);
+    label(ip.empty()?"未连接":"已联网",149,23,ink,143);
+    charge(329,149);add(A::Network,205,149,358,82);
+    for(int i=0;i<2;i++){
+      int x=i?297:113;
+      bool on=i?prefs.silent:false;
+      tile(x,267,172,126,34,on?0xf4e4ff:i?0x372438:0x373023);
+      unsigned tone=on?0x4a1f58:i?pink:apricot;
+      if(i){
+        wave(x,245,tone);
+        if(on)line(x-18,227,x+18,263,tone);
+      }else{
+        disc(x,245,12,apricot);
+        for(int j=0;j<8;j++)disc(x+int(21*cosf(j*.7854f)),245+int(21*sinf(j*.7854f)),2,apricot);
+      }
+      const char* levels[]={"低","中","高"};
+      label(i?(on?"静音开启":"声音开启"):Text("亮度 · ")+levels[prefs.light],296,23,on?bg:white,x);
+      add(i?A::Silent:A::Brightness,x,267,172,126);
+    }
+    button(A::Settings,"系统设置",386,322,soft);
+    tile(205,466,92,6,3,muted);
+  }
+  void assistant(const Study &s){
+    bool resume=s.suspended!=Page::Home;
+    auto card=s.recommendation[0];
+    Text q=card.subject?maths[card.row][0]:english[card.row][0];
+    if(s.page==Page::Model){
+      top("小帆 AI");
+      label(q,131,29,blue);
+      if(s.asking){
+        orbAt(223,true);label("小帆正在想…",306,29,ink);
+      }else{
+        Text row;int y=182;
+        for(const char *p=s.explanation.c_str();*p;){
+          auto from=p;decode(p);Text ch(from,p-from);
+          if(run(row+ch,0,0,23,0,false)>340){label(row,y,23,ink);row.clear();y+=34;}
+          row+=ch;
+        }
+        if(y<380)label(row,y,23,ink);
+      }
+      label("电脑 AI 生成 · 请核对",429,23,muted);
+      return;
+    }
+    top("小帆 AI");
+    if(s.page==Page::Guide){
+      label(q,127,38);
+      if(card.subject){
+        label(s.step?"算出整数积，再除以 100":"先把两个因数都乘 10",196,29,mint);
+        Text expr=timesQuiz[card.row][3];
+        label(s.step?expr:expr.substr(0,expr.find('='))+"= ?",253,29,white);
+      }else{
+        label(s.step?Text("词义 · ")+english[card.row][1]:"从例句里猜一猜",185,29,mint);
+        example(wordsQuiz[card.row][3],246);
+      }
+      if(model){
+        button(A::Ask,"换种讲法",333,168,soft,114,68);
+        button(A::Example,"举个例子",333,168,soft,296,68);
+      }
+      button(s.step?A::Guided:A::Step,s.step?"去练习":"下一步",424);
+      return;
+    }
+    orbAt(142,true);
+    bool miss=card.reason==1||card.reason==2||card.reason==5;
+    label(resume?"接着上次的题目吧":miss?"这道错题，我们一起看":card.reason==3?"到时间复习这道题了":card.subject?"今天先练小数乘法":"今天先练英语单词",209,29,ink);
+    label(q,270,38,card.subject?blue:pink);
+    button(A::Guide,"给我一个提示",350,318,soft);
+    button(A::Guided,resume?"继续练习":"带我练三题",435,300,accent,205,72);
+  }
   void home(const Study &s){
+    down=A::Back;
     for(int y=0;y<36;y++)std::copy_n(sailMark+y*28,28,pixels+(y+26)*W+62);
-    label(online?time:"SAIL",44,29,white,144);
-    if(online)wifi(258,46,mint);else disc(254,46,5,muted);
+    label(calendar.valid()?time:"SAIL",44,29,white,144);
+    line(194,40,204,49,muted);line(204,49,214,40,muted);
+    if(online)wifi(258,46,mint);else disc(248,46,5,muted);
     label(online?"已连接":"离线体验",45,23,online?mint:muted,320);
     for(int y=0;y<192;y++)std::copy_n(sailSea+y*370,370,pixels+W*(78+y)+20);
     for(int y=0;y<124;y++)std::copy_n(subjectsArt+y*370,370,pixels+W*(283+y)+20);
@@ -160,6 +305,7 @@ struct Face : Controls {
       }
       add(i?A::Times:A::Words,x,345,178,124);
     }
+    add(A::Back,205,41,282,64);
     gear(140,447,muted);
     label("系统设置",446,23,ink,216);
     chevron(289,447,1,muted,6);
@@ -251,8 +397,15 @@ struct Face : Controls {
     int current=(retry?n-3:n)+1;
     unsigned tone=retry?apricot:s.subject?blue:pink;
     const char *source[]={"新题","平板错题","手表错题","到期复习","巩固练习","错题回顾"};
-    top(retry?"再试一次":s.quick?source[s.reason]:s.subject?"小数乘法":"每日单词",
-        std::to_string(current)+" / "+std::to_string(total),tone,s.pending.empty());
+    bool help=s.page==Page::Question;
+    Text title=retry?"再试一次":s.quick?source[s.reason]:s.subject?"小数乘法":"每日单词";
+    top(help?"":title,std::to_string(current)+" / "+std::to_string(total),tone,s.pending.empty());
+    if(help){
+      tile(203,61,172,58,29,0x242039);
+      label("AI",60,23,lilac,147);
+      label(title,60,23,tone,228);
+      add(A::Help,203,61,176,80);
+    }
     if(s.quick){
       int w=((326-(total-1)*10)/total)&~1;
       for(int i=0;i<total;i++)tile(205+(2*i+1-total)*(w+10)/2,112,w,8,4,i<current?tone:0x303044);
@@ -378,15 +531,40 @@ struct Face : Controls {
     if(!contains(action))return;
     auto &p=s.page;
     switch(action){
+      case A::Learn:p=Page::Home;break;
+      case A::Center:p=Page::Center;break;
+      case A::AI:
+        if(blocked()||(paired&&!s.available))p=Page::Home;
+        else s.consult(paired);
+        break;
+      case A::Help:s.help();break;
+      case A::Guide:p=Page::Guide;s.step=0;s.sawGuide=true;
+        if(s.suspended==Page::Question){s.assisted=true;if(!s.subject)s.revealed=true;}
+        break;
+      case A::Step:s.step=1;break;
+      case A::Guided:s.guided(paired,seed);break;
+      case A::Ask:case A::Example:
+        s.asking=true;s.explanation.clear();s.topic=action==A::Example;p=Page::Model;break;
       case A::Back:
+        if(blocked()&&p!=Page::Network&&p!=Page::Settings&&p!=Page::Reset&&p!=Page::Center){
+          s.asking=false;s.leave();p=Page::Dial;
+          break;
+        }
         if(p==Page::Network){p=s.networkParent;s.networkParent=Page::Settings;}
+        else if(p==Page::Model){s.asking=false;p=Page::Guide;}
+        else if(p==Page::Guide){
+          if(s.fromQuestion){p=Page::Question;s.suspended=Page::Home;}
+          else p=Page::Assistant;
+        }
+        else if(p==Page::Home||p==Page::Center||p==Page::Assistant)p=Page::Dial;
+        else if(p==Page::Settings)p=s.settingParent;
         else if(p==Page::Reset)p=Page::Network;
         else if(p==Page::Teach)p=Page::Finish;
         else if(p!=Page::Update)s.leave();
         break;
       case A::Network:s.networkParent=p;p=Page::Network;break;
       case A::Clear:p=Page::Reset;break;
-      case A::Settings:p=Page::Settings;break;
+      case A::Settings:s.settingParent=p;p=Page::Settings;break;
       case A::Silent:prefs.silent=!prefs.silent;break;
       case A::Brightness:prefs.light=(prefs.light+1)%3;break;
       case A::Motion:prefs.reduced=!prefs.reduced;break;
@@ -405,9 +583,11 @@ struct Face : Controls {
     }
   }
   void draw(const Study &s){
-    count=0;
+    count=0;up=down=A::None;
     std::fill_n(pixels,W*H,color(bg));
-    if(s.page==Page::Update)update();
+    if(s.page==Page::Dial)dial(s);
+    else if(s.page==Page::Center)center();
+    else if(s.page==Page::Update)update();
     else if(s.page==Page::Reset)confirm(true);
     else if(s.page==Page::Settings)settings();
     else if(s.page==Page::Network)network();
@@ -416,9 +596,12 @@ struct Face : Controls {
       for(int x:{195,215})tile(x,124,12,40,5,apricot);
       label("练习已暂停",218,38);
       label(online?lock:status,276,29,ink);
-      button(A::Network,"连接与更新",394,280,soft);
-    }else if(s.page==Page::Switch)confirm(false);
+      button(A::Network,"连接与更新",370,280,soft);
+      label("回到表盘",448,23,ink);add(A::Back,205,448,260,66);
+    }else if(!s.pending.empty()&&s.page!=Page::Answer)label("正在同步…",250,29,blue);
+    else if(s.page==Page::Switch)confirm(false);
     else if(s.page==Page::Home)home(s);
+    else if(s.page==Page::Assistant||s.page==Page::Guide||s.page==Page::Model)assistant(s);
     else if(s.page==Page::Teach)teach(s);
     else if(s.page==Page::Finish)summary(s);
     else{

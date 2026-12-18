@@ -39,10 +39,19 @@ void paint(){
       int t=std::max(i*26,int(millis()-start));
       if(t>=122)break;
       float rem=1.f-t/135.f;
-      int distance=int(410*(1-rem*rem*rem));
+      int distance=int((abs(slide)==2?502:410)*(1-rem*rem*rem));
       if(distance<=prior)continue;
       int step=distance-prior;
-      for(int y=0;y<502;y++){
+      if(abs(slide)==2){
+        int stride=410;
+        if(slide>0){
+          memmove(spare,spare+step*stride,(502-step)*stride*2);
+          memcpy(spare+(502-step)*stride,face.pixels+prior*stride,step*stride*2);
+        }else{
+          memmove(spare+step*stride,spare,(502-step)*stride*2);
+          memcpy(spare,face.pixels+(502-distance)*stride,step*stride*2);
+        }
+      }else for(int y=0;y<502;y++){
         auto old=spare+y*410,frame=face.pixels+y*410;
         if(slide>0){
           memmove(old,old+step,(410-step)*2);
@@ -111,7 +120,11 @@ void activate(Action a){
       host.saveUI(face);
       if(a==Action::Brightness)display.setBrightness(face.prefs.brightness());
     }
-    if(old!=study.page&&study.pending.empty())slide=a==Action::Back?-1:1;
+    if(old!=study.page&&study.pending.empty()){
+      slide=a==Action::Back?-1:1;
+      if(a==Action::Learn||(old==Page::Center&&study.page==Page::Dial))slide=2;
+      if(a==Action::Center||(old==Page::Home&&study.page==Page::Dial))slide=-2;
+    }
   }
   dirty=true;
 }
@@ -144,6 +157,7 @@ void touch(){
   if(ignore)return;
   if(!awake||count!=1||x>=410||y>=502||(!g.down&&millis()-lastTap<100)){
     if(!awake){
+      paint();
       display.setBrightness(face.prefs.brightness());awake=true;
     }
     ignore=true;g.down=false;face.pressed=Action::None;
@@ -181,7 +195,14 @@ void loop(){
   if(study.page==Page::Update){
     dirty|=updater.tick(study,face,paint);lastTap=millis();
   }else{
-    if(awake&&millis()-lastTap>=60000){display.setBrightness(0);awake=false;}
+    if(awake&&millis()-lastTap>=60000){
+      display.setBrightness(0);awake=false;
+      if(study.pending.empty()){
+        study.asking=false;
+        study.leave();study.page=Page::Dial;
+        dirty=true;
+      }
+    }
     dirty|=host.tick(study,face,awake);
   }
   if(dirty&&awake)paint();

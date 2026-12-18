@@ -23,8 +23,10 @@ try{
  await admin({op:'network',address:config.interfaces[0]})
  const {address}=await admin({op:'issue',role:'student',device:'watch'})
  const lan=new URL(address)
- const data=await post(lan.origin,{ticket:lan.hash.slice(6),watch:1,active:false})
+ const data=await post(lan.origin,{ticket:lan.hash.slice(6),watch:1,active:false,dial:1})
  assert.equal(data.watch,1)
+ assert.equal(data.progress.length,4)
+ assert.ok(data.date>20000000)
  assert.equal((await fetch(lan.origin+'/watch/usb.bin')).status,404)
  assert.equal(data.sprint.length,3)
  const choice={watch:1,version:data.version,id:'fedcba9876543210',action:{type:'attempt',deck:'decimal',mode:'times',row:0,self:false,answer:'14.4',ok:false}}

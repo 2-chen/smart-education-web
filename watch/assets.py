@@ -52,6 +52,29 @@ with (src/'generated.h').open('w') as out:
     artwork('sailSea','watch/sea.svg',370,192)
     artwork('subjectsArt','watch/subjects.svg',370,124)
     artwork('sailMark','docs/brand/marks/sail.svg',28,36)
+    artwork('orb','watch/orb.svg',196,196)
+    artwork('miniOrb','watch/orb.svg',82,82)
+    # Large tabular digits use a separate atlas. Keep antialiasing in flash.
+    clock=ImageFont.truetype(str(pathlib.Path(os.environ.get('NOTO','/usr/share/fonts/opentype/noto'))/'NotoSansCJK-Bold.ttc'),104,index=2)
+    tiles=Image.new('L',(64*12,100))
+    for i,c in enumerate('0123456789:-'):
+        ImageDraw.Draw(tiles).text((64*i+32,87),c,font=clock,anchor='ms',fill=255)
+    array(out,'digits',tiles.tobytes())
+    # Optional model explanations use compact 1-bit glyphs for common Chinese.
+    atlas=ImageFont.truetype(str(pathlib.Path(os.environ.get('NOTO','/usr/share/fonts/opentype/noto'))/'NotoSansCJK-Regular.ttc'),23,index=2)
+    codes=[];bits=bytearray()
+    for i in range(0x4e00,0xa000):
+        try:chr(i).encode('gb2312')
+        except UnicodeEncodeError:continue
+        codes.append(i)
+        img=Image.new('L',(24,24))
+        ImageDraw.Draw(img).text((0,20),chr(i),font=atlas,anchor='ls',fill=255)
+        bits.extend(img.point(lambda v:255 if v>=95 else 0,mode='1').tobytes())
+    array(out,'hanCodes',codes,'uint16_t')
+    print('static const char hanBits[] =',file=out)
+    for i in range(0,len(bits),128):
+        print('"'+''.join('\\x%02x'%b for b in bits[i:i+128])+'"',file=out)
+    print(';',file=out)
     print('struct Glyph {uint32_t code,offset; int16_t x,y,w,h,advance;};',file=out)
     for size in [23,29,38,48]:
         file='NotoSansCJK-'+('Regular' if size==23 else 'Bold')+'.ttc'

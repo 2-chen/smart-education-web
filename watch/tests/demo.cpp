@@ -26,18 +26,23 @@ int snapshot(){
 int visit(Study s,unsigned prefs){
   Face f{};f.pixels=frame;f.prefs.load(prefs);
   f.paired=f.online=s.available=true;
-  f.time="08:24";f.status="演示模式";
+  f.calendar={20260520,30240};f.battery=86;f.time="08:24";f.status="演示模式";
   // The two flip-card entry points show one example each.
-  if(s.page!=Page::Settings)prefs&=1;
+  bool preferences=s.page==Page::Settings||s.page==Page::Center;
+  if(!preferences)prefs&=1;
+  if(s.page==Page::Dial)s=Study{};
+  s.journal.done=8;
   if(s.page==Page::Home){
     int mode=s.paused(2)?2:s.paused(1)?1:s.paused(0)?0:-1;
-    if(mode<0){s=Study{};s.available=true;}
+    if(mode<0){s=Study{};s.page=Page::Home;s.available=true;}
   }
-  s.suggested={Card{0,5,1},Card{1,0,3},Card{0,3,0}};
+  s.available=true;s.suggested={Card{0,5,1},Card{1,0,3},Card{0,3,0}};
   s.left[0]=s.left[1]=1;
   if(s.page!=Page::Switch)s.requested=0;
+  if(s.page!=Page::Guide)s.step=0;
+  if(s.page!=Page::Guide)s.fromQuestion=false;
   if(s.page!=Page::Question||s.revealed||s.subject||!s.quick)s.heard=false;
-  if(s.page!=Page::Question||s.subject||!s.quick)s.revealed=false;
+  if((s.page!=Page::Question&&s.page!=Page::Guide)||s.subject||!s.quick)s.revealed=false;
   if(s.page!=Page::Result){s.selected=-1;s.correct=false;}
   if(s.page!=Page::Teach)s.hint=false;
   if(s.page==Page::Finish&&s.quick){s.row=0;s.subject=0;}
@@ -45,7 +50,7 @@ int visit(Study s,unsigned prefs){
   for(int n:std::vector<int>{int(s.page),int(prefs),s.subject,s.row,s.quick,s.done,s.right,
       s.retried,s.fixed,s.missed,s.selected,s.correct,s.revealed,s.heard,s.hint,
       s.retry[0].row,s.retry[1].row,s.retry[2].row,s.corrected[0],s.corrected[1],s.corrected[2],
-      int(s.suspended),s.requested})key+=char(n+2);
+      int(s.suspended),s.requested,s.step,s.fromQuestion})key+=char(n+2);
   auto row=nodes.emplace(key,nodes.size());
   int id=row.first->second;
   if(!row.second)return id;
@@ -59,13 +64,16 @@ int visit(Study s,unsigned prefs){
     Study next=s;Face ui=f;
     int dest=-1;
     Str kind="tap";
-    if(a==A::Settings)kind="settings";
+    if(a==A::Center)kind="center";
+    else if(a==A::Settings)kind=s.page==Page::Center?"centerSettings":"settings";
     else if(a==A::Back&&s.page==Page::Settings)kind="home";
-    else if(a==A::Back&&s.page==Page::Network)kind="settings";
+    else if(a==A::Back&&s.page==Page::Network)kind="networkBack";
+    else if(a==A::Back&&s.page==Page::Center)kind="dialUp";
+    else if(a==A::Back&&s.page==Page::Home)kind="dialDown";
     else if(a==A::Erase)kind="safe";
-    else if(a==A::Back&&s.practicing()&&s.page!=Page::Teach){
+    else if(a==A::Back&&(s.page==Page::Question||s.page==Page::Answer||s.page==Page::Result)){
       kind="pause";
-      Study home;
+      Study home;home.page=Page::Home;
       home.quick=s.quick;home.subject=s.quick?0:s.subject;home.suspended=Page::Question;
       dest=visit(home,prefs);
     }else if(s.page==Page::Home&&((s.paused(2)&&a==A::Quick)||(s.paused(1)&&a==A::Times)||(s.paused(0)&&a==A::Words)))kind="resume";
@@ -77,6 +85,10 @@ int visit(Study s,unsigned prefs){
         next.grade(a==A::Know,"demo");next.accept();
       }else{
         ui.navigate(next,a,626);
+        if(a==A::Help)kind="help";
+        if(a==A::Learn)kind="learn";
+        if(a==A::Guided)kind="guided";
+        if(a==A::Network)kind=s.page==Page::Center?"centerNetwork":"network";
         if(a==A::Speak)kind="audio"+std::to_string(s.row);
         if(a==A::Back)kind="back";
         if(a==A::Replace)kind="replace";
@@ -87,8 +99,8 @@ int visit(Study s,unsigned prefs){
     if(i)links+=",";
     links+="["+std::to_string(r.x)+","+std::to_string(r.y)+","+std::to_string(r.w)+","+std::to_string(r.h)+","+std::to_string(dest)+",\""+kind+"\"]";
   }
-  int alternate=s.page==Page::Settings?id:visit(s,prefs^1);
-  printf("node %d [%d,%d,%d,[%s]]\n",id,img,alternate,s.page==Page::Settings?int(prefs):-1,links.c_str());
+  int alternate=preferences?id:visit(s,prefs^1);
+  printf("node %d [%d,%d,%d,[%s]]\n",id,img,alternate,preferences?int(prefs):-1,links.c_str());
   return id;
 }
 int main(){
@@ -97,7 +109,9 @@ int main(){
     int home=visit(s,p);
     s.page=Page::Settings;
     int settings=visit(s,p);
-    printf("root %d %d %d\n",p,home,settings);
+    s.page=Page::Center;
+    int center=visit(s,p);
+    printf("root %d %d %d %d\n",p,home,settings,center);
   }
   for(int i:{0,3,5}){
     auto length=pcmOffset[i+1]-pcmOffset[i];

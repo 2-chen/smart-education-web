@@ -7,8 +7,8 @@
 class WatchNetwork {
   Preferences prefs;
   String ssid,pass,origin,ticket,token,line;
-  uint32_t started=0,lastPoll=0,lastClock=0,seconds=0;
-  bool waiting=false,haveClock=false,expired=false;
+  uint32_t started=0,lastPoll=0;
+  bool waiting=false,expired=false;
   using Json=std::unique_ptr<cJSON,decltype(&cJSON_Delete)>;
   static const char *field(cJSON *o,const char *key){
     auto value=cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o,key));
@@ -31,12 +31,70 @@ class WatchNetwork {
     if(waiting)Serial.printf("SAIL/1 %s\n",message);
     waiting=false;
   }
+  uint32_t tickAt=0,sampleAt=0,rtcAt=0;
+  bool synced=false;
+  static bool readReg(int address,int reg,uint8_t *buffer,int n){
+    Wire.beginTransmission(address);Wire.write(reg);
+    if(Wire.endTransmission(false)||Wire.requestFrom(address,n)!=n)return false;
+    for(int i=0;i<n;i++)buffer[i]=Wire.read();
+    return true;
+  }
+  static bool writeReg(int address,int reg,uint8_t *buffer,int n){
+    Wire.beginTransmission(address);Wire.write(reg);Wire.write(buffer,n);
+    return Wire.endTransmission()==0;
+  }
+  static Calendar readCalendar(){
+    uint8_t control,r[7];
+    if(!readReg(0x51,0,&control,1)||(control&0x22)||!readReg(0x51,4,r,7))return {};
+    return Calendar::decode(r);
+  }
+  bool syncClock(Face &f,Calendar c,bool force=false){
+    if(!c.valid())return false;
+    bool write=force||!synced||millis()-rtcAt>=3600000;
+    f.calendar=c;tickAt=millis();
+    if(!write)return true;
+    uint8_t control,r[7];
+    if(!readReg(0x51,0,&control,1))return false;
+    control&=~0x22;
+    c.encode(r);
+    if(!writeReg(0x51,0,&control,1)||!writeReg(0x51,4,r,7))return false;
+    synced=true;rtcAt=millis();return true;
+  }
+  void instruments(Study &s,Face &f){
+    uint32_t now=millis(),elapsed=(now-tickAt)/1000;
+    if(elapsed){tickAt+=elapsed*1000;f.calendar.advance(elapsed);}
+    if(now-sampleAt>=15000){
+      sampleAt=now;
+      uint8_t status[2],level;
+      f.battery=-1;f.charging=false;
+      if(readReg(0x34,0,status,2)&&(status[0]&8)&&readReg(0x34,0xa4,&level,1)&&level<=100){
+        f.battery=level;f.charging=(status[1]>>5)==1;
+      }
+      if(!f.online){
+        auto c=readCalendar();
+        if(c.valid()){f.calendar=c;tickAt=now;}
+      }
+    }
+    if(f.calendar.valid()){
+      s.journal.changeDay(f.calendar.date);
+      char stamp[10];int sec=f.calendar.seconds;
+      snprintf(stamp,sizeof(stamp),"%02d:%02d",sec/3600,sec/60%60);
+      f.time=stamp;
+    }
+  }
   bool configure(Study &s,Face &face){
     Json root(cJSON_Parse(line.c_str()),cJSON_Delete);
     auto obj=root.get();
     if(!obj)return false;
     String hello=field(obj,"hello");
     if(hello.length()==36){Serial.printf("SAIL/1 %s\n",hello.c_str());return false;}
+    auto date=cJSON_GetObjectItemCaseSensitive(obj,"date");
+    auto secondsUSB=cJSON_GetObjectItemCaseSensitive(obj,"seconds");
+    if(cJSON_IsNumber(date)&&cJSON_IsNumber(secondsUSB)){
+      bool ok=syncClock(face,{date->valueint,secondsUSB->valueint},true);
+      Serial.printf("SAIL/1 %s\n",ok?"TIME":"RTC");
+      return true;
+    }
     IPAddress host;
     auto port=cJSON_GetObjectItemCaseSensitive(obj,"port");
     String user=field(obj,"ssid"),pw=field(obj,"pass"),key=field(obj,"ticket");
@@ -53,7 +111,7 @@ class WatchNetwork {
     origin=String("http://")+host.toString()+":"+String(port->valueint);
     ticket=key;token="";
     expired=false;waiting=true;
-    s=Study{};
+    s=Study{};face.goal=0;face.model=false;
     face.paired=true;face.online=false;face.lock.clear();face.status="正在连接";
     started=millis();
     if(user.length()||WiFi.status()!=WL_CONNECTED)connectWifi();
@@ -71,10 +129,16 @@ class WatchNetwork {
     http.addHeader("Content-Type","application/json");
     String body="{\"watch\":1,\"active\":";
     body+=(awake&&s.practicing()&&face.online&&face.lock.empty())?"true":"false";
+    body+=",\"dial\":1";
+    if(s.asking&&s.page==Page::Model&&face.model&&face.lock.empty()){
+      Card q=s.recommendation[0];
+      body+=String(",\"ask\":[")+q.subject+","+q.row+","+s.topic+"]";
+    }
     if(ticket.length())body+=",\"ticket\":\""+ticket+"\"";
     else http.addHeader("Authorization","Bearer "+token);
     if(!s.pending.empty()){
       body+=String(",\"version\":\"")+deckVersion+"\",\"id\":\""+s.pending.c_str()+"\",\"action\":{\"type\":\"attempt\",";
+      if(s.assisted)body+="\"hint\":true,";
       if(s.quick)body+=String("\"self\":false,\"answer\":\"")+s.quiz(s.selected)+"\",";
       else body+="\"self\":true,";
       body+=s.subject?"\"deck\":\"decimal\",\"mode\":\"times\"":
@@ -130,7 +194,26 @@ class WatchNetwork {
       }
       else return 400;
     }
-    seconds=now->valueint;lastClock=millis();haveClock=true;
+    auto date=cJSON_GetObjectItemCaseSensitive(obj,"date");
+    if(cJSON_IsNumber(date))syncClock(face,{date->valueint,now->valueint});
+    auto stats=cJSON_GetObjectItemCaseSensitive(obj,"progress");
+    if(cJSON_IsArray(stats)&&cJSON_GetArraySize(stats)==4){
+      int v[4];
+      for(int i=0;i<4;i++){
+        auto n=cJSON_GetArrayItem(stats,i);
+        if(!cJSON_IsNumber(n)||n->valueint<0||n->valueint>8191)return 400;
+        v[i]=n->valueint;
+      }
+      s.journal.changeDay(face.calendar.date);
+      s.journal.done=v[0];face.goal=v[1];
+      for(int i=0;i<2;i++)s.journal.coach.evidence[i]=v[i+2];
+    }
+    face.model=cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(obj,"model"));
+    if(s.asking){
+      std::string answer=field(obj,"reply");
+      if(!face.model||!lock.empty()||answer.size()>220)answer="连接不可用，请返回使用本机提示。";
+      if(!answer.empty()){s.explanation=answer;s.asking=false;}
+    }
     face.lock=lock;face.online=true;face.status="已连接 · 学习手表";
     result("OK");
     return 200;
@@ -138,11 +221,18 @@ class WatchNetwork {
 public:
   void begin(Study &s,Face &face){
     prefs.begin("sail",false);
+    sampleAt=millis()-15000;tickAt=millis();
+    face.calendar=readCalendar();
     ssid=prefs.getString("ssid","");pass=prefs.getString("pw","");
     origin=prefs.getString("url","");token=prefs.getString("token","");
     face.paired=token.length()>0;
     face.prefs.load(prefs.getUInt("ui3",4));
-    if(face.paired)face.status="正在连接";
+    if(!face.paired&&prefs.getBytesLength("daily4")==sizeof(Journal)){
+      Journal j{};
+      if(prefs.getBytes("daily4",&j,sizeof(j))==sizeof(j)&&j.day>0&&j.day==face.calendar.date)s.journal=j;
+    }
+    instruments(s,face);
+    if(face.paired){face.goal=0;face.status="正在连接";}
     else if(prefs.getBytesLength("quiz2")==sizeof(Notebook)){
       Notebook saved{};
       if(prefs.getBytes("quiz2",&saved,sizeof(saved))==sizeof(saved)&&saved.valid())s.book=saved;
@@ -160,12 +250,17 @@ public:
     if(face.paired)snprintf(id,sizeof(id),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
     if(s.quick)s.choose(choice,id);
     else s.grade(choice!=0,id);
-    if(!face.paired&&s.page==Page::Result)prefs.putBytes("quiz2",&s.book,sizeof(s.book));
+    if(!face.paired&&s.page==Page::Result){
+      prefs.putBytes("quiz2",&s.book,sizeof(s.book));
+      prefs.putBytes("daily4",&s.journal,sizeof(s.journal));
+    }
     lastPoll=millis()-2500;
   }
   bool tick(Study &s,Face &face,bool awake){
     auto oldStatus=face.status,oldIP=face.ip,oldLock=face.lock,oldTime=face.time;
-    bool changed=false,available=s.available;
+    bool changed=false,available=s.available,charging=face.charging,model=face.model,asking=s.asking;
+    int battery=face.battery,goal=face.goal,date=face.calendar.date;
+    unsigned done=s.journal.done;
     while(Serial.available()){
       char c=Serial.read();
       if(c=='\n'){
@@ -195,11 +290,9 @@ public:
         changed|=grading&&s.pending.empty();
       }
     }
-    if(haveClock){
-      unsigned n=(seconds+(millis()-lastClock)/1000)%86400;
-      char stamp[8];snprintf(stamp,sizeof(stamp),"%02u:%02u",n/3600,n%3600/60);
-      face.time=stamp;
-    }
+    instruments(s,face);
+    changed|=face.battery!=battery||face.charging!=charging||s.asking!=asking||model!=face.model||
+             face.goal!=goal||date!=face.calendar.date||done!=s.journal.done;
     return changed||available!=s.available||oldStatus!=face.status||oldIP!=face.ip||oldLock!=face.lock||oldTime!=face.time;
   }
 };
