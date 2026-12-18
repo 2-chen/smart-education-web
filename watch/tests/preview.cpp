@@ -13,7 +13,9 @@ int main(){
   s.available=true;
   s.suggested={Card{0,5,1},Card{1,0,3},Card{0,3,0}};
   f.calendar={20260520,30240};f.battery=86;f.ip="192.168.1.101";
-  s.journal.done=8;shot();
+  s.journal.done=8;f.wakeEnabled=true;f.mic=MicState::Listening;shot();
+  f.mic=MicState::Off;s.page=Page::Center;shot();
+  f.wakeEnabled=false;s.page=Page::WakePanel;shot();
   s.consult(true);shot();s.page=Page::Guide;shot();
   s.page=Page::Home;shot();
   auto answer=[&](int slot){
@@ -27,7 +29,7 @@ int main(){
   };
   s.startQuick(true,626);s.heard=true;
   answer(0);shot();
-  s.advance(true);shot();answer(1);shot();
+  s.advance(true);shot();answer(1);
   s.advance(true);s.revealed=true;answer(0);
   s.advance(true);answer(0);
   s.advance(true);assert(s.page==Page::Finish&&s.right==2&&s.fixed==1);shot();
@@ -39,5 +41,5 @@ int main(){
   s.page=Page::Answer;s.grade(false,"abc");s.grade(true,"def");
   assert(!s.correct && s.pending=="abc" && s.done==1);
   s.accept();s.accept();assert(s.right==1 && s.done==2);
-  f.ip="192.168.1.101";s.page=Page::Center;shot();
+  f.ip="192.168.1.101";s.page=Page::Center;
 }

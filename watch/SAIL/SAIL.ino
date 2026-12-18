@@ -12,10 +12,13 @@
 #include "watch_network.h"
 #include "watch_update.h"
 #include "generatedVoice.h"
+#include "wake.h"
 
 Arduino_ESP32QSPI bus(12,11,4,5,6,7);
 Arduino_CO5300 display(&bus,8,0,410,502,22,0,0,0);
 I2SClass audio;
+WakeListener listener;
+bool touching=false;
 WatchNetwork host;
 WirelessUpdate updater;
 Study study;
@@ -75,9 +78,11 @@ bool startAudio(){
   if(!audio.begin(I2S_MODE_STD,16000,I2S_DATA_BIT_WIDTH_16BIT,I2S_SLOT_MODE_STEREO,I2S_STD_SLOT_BOTH))return false;
   auto dev=es8311_create(0,ES8311_ADDRESS_0);
   es8311_clock_config_t clock={false,false,true,16000*256,16000};
-  return dev&&es8311_init(dev,&clock,ES8311_RESOLUTION_16,ES8311_RESOLUTION_16)==ESP_OK&&
+  bool ok=dev&&es8311_init(dev,&clock,ES8311_RESOLUTION_16,ES8311_RESOLUTION_16)==ESP_OK&&
     es8311_sample_frequency_config(dev,clock.mclk_frequency,16000)==ESP_OK&&
     es8311_microphone_config(dev,false)==ESP_OK&&es8311_voice_volume_set(dev,72,nullptr)==ESP_OK;
+  listener.attach(audio.rxChan(),ok&&es8311_microphone_gain_set(dev,ES8311_MIC_GAIN_18DB)==ESP_OK);
+  return ok;
 }
 
 void speak(){
@@ -141,6 +146,7 @@ void touch(){
   int count=Wire.read()&15;
   int x=(Wire.read()&15)<<8;x|=Wire.read();
   int y=(Wire.read()&15)<<8;y|=Wire.read();
+  touching=count!=0||g.down;
   if(!count){
     if(released<2)released++;
     if(released<2)return;
@@ -148,7 +154,11 @@ void touch(){
     if(g.down){
       Action a=g.release(face);
       dirty=true;
-      if(millis()-began<2500)activate(a);
+      if(millis()-began<2500){
+        activate(a);
+        if(study.page!=Page::Dial)listener.poll(false);
+        if(slide&&g.dx>108&&abs(g.dy)<68)slide=-1;
+      }
       lastTap=millis();
     }
     return;
@@ -190,6 +200,21 @@ void setup(){
   if(!audioReady)Serial.println("SAIL: ES8311 not ready");
   lastTap=millis();
 }
+void checkWake(){
+  bool allowed=face.sound&&canListen(study,face.wakeEnabled,face.blocked(),face.playing);
+  if(listener.poll(allowed)&&!touching){
+    // The panel may have gone dark on a different page. Its last drawn
+    // touch areas are stale, so use the current page and policy instead.
+    face.openAssistant(study);
+    lastTap=millis();dirty=true;
+    if(!awake){
+      paint();display.setBrightness(face.prefs.brightness());awake=true;
+    }
+  }
+  auto next=listener.status();
+  if(next!=face.mic){face.mic=next;dirty=true;}
+}
+
 void loop(){
   touch();
   if(study.page==Page::Update){
@@ -205,6 +230,7 @@ void loop(){
     }
     dirty|=host.tick(study,face,awake);
   }
+  checkWake();
   if(dirty&&awake)paint();
   delay(12);
 }

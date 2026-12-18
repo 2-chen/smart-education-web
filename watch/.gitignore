@@ -1,2 +1,3 @@
 build/
 SAIL/generated*.h
+generated/wake.bin

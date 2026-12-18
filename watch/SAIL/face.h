@@ -7,7 +7,8 @@
 struct Face : Controls {
   using A=Action;
   PreferencesUI prefs;
-  bool sound=true;
+  bool sound=true,wakeEnabled=false;
+  MicState mic=MicState::Off;
   using Text=std::string;
   static constexpr int W=410,H=502;
   static constexpr unsigned bg=0x080911, white=0xffffff, pink=0xff96bf,
@@ -196,7 +197,9 @@ struct Face : Controls {
     }
     label(progress?(calendar.valid()?"今日学习":"本次学习"):"等待同步",193,23,ink,171);
     label(progress?std::to_string(std::min(s.journal.done,unsigned(goal)))+" / "+std::to_string(goal):"--",193,23,mint,277,110);
-    label("小帆 AI",401,29,white);
+    label(mic==MicState::Listening?"小帆同学":"小帆 AI",401,29,white);
+    if(mic==MicState::Listening)disc(129,403,5,mint);
+    if(mic==MicState::Failed)disc(136,403,5,apricot);
     add(A::AI,205,318,340,204);
     for(int i=0;i<2;i++){
       int center=i?274:136,sign=i?1:-1;
@@ -231,8 +234,26 @@ struct Face : Controls {
       label(i?(on?"静音开启":"声音开启"):Text("亮度 · ")+levels[prefs.light],296,23,on?bg:white,x);
       add(i?A::Silent:A::Brightness,x,267,172,126);
     }
-    button(A::Settings,"系统设置",386,322,soft);
+    unsigned c=wakeEnabled?mint:lilac;
+    tile(114,388,172,86,30,wakeEnabled?0x14362f:0x28223a);
+    label("语音唤醒",387,29,c,114);
+    add(A::WakePanel,114,388,172,86);
+    button(A::Settings,"系统设置",388,172,soft,297,86);
     tile(205,466,92,6,3,muted);
+  }
+  void wakePanel(){
+    top("语音唤醒");
+    orbAt(151,true);
+    label("小帆同学",223,38);
+    if(!sound||mic==MicState::Failed){
+      label("麦克风或模型未就绪",287,23,apricot);
+      label("请重启或检查固件",325,23,muted);
+    }else{
+      label("在表盘和息屏时使用麦克风",285,23,ink);
+      label("仅本机识别 · 会增加耗电",323,23,muted);
+    }
+    if(sound||wakeEnabled)
+      button(A::ToggleWake,wakeEnabled?"关闭语音唤醒":"开启语音唤醒",411,298,wakeEnabled?soft:accent);
   }
   void assistant(const Study &s){
     bool resume=s.suspended!=Page::Home;
@@ -527,16 +548,20 @@ struct Face : Controls {
   bool blocked()const{return paired&&(!online||!lock.empty());}
   // Shared between the board and the desktop interaction tests. Actions with
   // hardware side effects are handled by the caller, after checking visibility.
+  void openAssistant(Study &s){
+    if(s.page!=Page::Dial)return;
+    if(blocked()||(paired&&!s.available))s.page=Page::Home;
+    else s.consult(paired);
+  }
   void navigate(Study &s,A action,unsigned seed){
     if(!contains(action))return;
     auto &p=s.page;
     switch(action){
       case A::Learn:p=Page::Home;break;
       case A::Center:p=Page::Center;break;
-      case A::AI:
-        if(blocked()||(paired&&!s.available))p=Page::Home;
-        else s.consult(paired);
-        break;
+      case A::WakePanel:p=Page::WakePanel;break;
+      case A::ToggleWake:wakeEnabled=!wakeEnabled;p=wakeEnabled?Page::Dial:Page::Center;break;
+      case A::AI:openAssistant(s);break;
       case A::Help:s.help();break;
       case A::Guide:p=Page::Guide;s.step=0;s.sawGuide=true;
         if(s.suspended==Page::Question){s.assisted=true;if(!s.subject)s.revealed=true;}
@@ -546,6 +571,7 @@ struct Face : Controls {
       case A::Ask:case A::Example:
         s.asking=true;s.explanation.clear();s.topic=action==A::Example;p=Page::Model;break;
       case A::Back:
+        if(p==Page::WakePanel){p=Page::Center;break;}
         if(blocked()&&p!=Page::Network&&p!=Page::Settings&&p!=Page::Reset&&p!=Page::Center){
           s.asking=false;s.leave();p=Page::Dial;
           break;
@@ -587,6 +613,7 @@ struct Face : Controls {
     std::fill_n(pixels,W*H,color(bg));
     if(s.page==Page::Dial)dial(s);
     else if(s.page==Page::Center)center();
+    else if(s.page==Page::WakePanel)wakePanel();
     else if(s.page==Page::Update)update();
     else if(s.page==Page::Reset)confirm(true);
     else if(s.page==Page::Settings)settings();

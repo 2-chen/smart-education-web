@@ -38,6 +38,34 @@ int main(){
     auto action=g.release(f);assert(action==expected);
     f.navigate(s,action,626);draw();
   };
+  auto horizontal=[&](int x,int dx,A expected){
+    draw();g.start(f,x,265);g.move(f,x+dx,270);
+    auto action=g.release(f);assert(action==expected);
+    f.navigate(s,action,626);draw();
+  };
+  assert(!canListen(s,f.wakeEnabled,false,false));
+  horizontal(302,-170,A::AI);
+  horizontal(120,172,A::Back);
+  horizontal(119,167,A::Center);
+  tap(125,388,A::WakePanel);
+  assert(!f.wakeEnabled);
+  tap(190,416,A::ToggleWake);
+  assert(s.page==Page::Dial&&canListen(s,f.wakeEnabled,false,false));
+  assert(!canListen(s,true,true,false)&&!canListen(s,true,false,true));
+  assert(wakeMatch(1,.95f)&&!wakeMatch(1,.5f)&&!wakeMatch(2,.99f));
+  int16_t left[]={-32768,0,5,0},right[]={0,44,0,-630},out[2];
+  monoFrame(left,out,2);assert(out[0]==-32768&&out[1]==5);
+  monoFrame(right,out,2);assert(out[0]==44&&out[1]==-630);
+  horizontal(102,175,A::Center);
+  assert(!canListen(s,true,false,false));
+  // Sleep switches to Dial without rendering new hit areas.
+  Study dark=s;dark.page=Page::Dial;
+  assert(!f.contains(A::AI)&&canListen(dark,true,false,false));
+  f.openAssistant(dark);assert(dark.page==Page::Assistant);
+  dark.page=Page::Dial;dark.pending="unconfirmed";assert(!canListen(dark,true,false,false));
+  tap(126,390,A::WakePanel);tap(200,418,A::ToggleWake);
+  assert(!f.wakeEnabled&&s.page==Page::Center);
+  tap(60,60,A::Back);
   swipe(120,357,A::Center);swipe(331,110,A::Back);
   tap(205,303,A::AI);tap(205,345,A::Guide);tap(205,423,A::Step);
   tap(60,61,A::Back);tap(60,61,A::Back);

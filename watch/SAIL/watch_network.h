@@ -111,7 +111,7 @@ class WatchNetwork {
     origin=String("http://")+host.toString()+":"+String(port->valueint);
     ticket=key;token="";
     expired=false;waiting=true;
-    s=Study{};face.goal=0;face.model=false;
+    s=Study{};face.wakeEnabled=false;face.goal=0;face.model=false;
     face.paired=true;face.online=false;face.lock.clear();face.status="正在连接";
     started=millis();
     if(user.length()||WiFi.status()!=WL_CONNECTED)connectWifi();

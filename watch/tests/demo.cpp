@@ -24,12 +24,15 @@ int snapshot(){
 }
 
 int visit(Study s,unsigned prefs){
-  Face f{};f.pixels=frame;f.prefs.load(prefs);
+  Face f{};f.pixels=frame;f.prefs.load(prefs&15);
+  f.wakeEnabled=(prefs&16)!=0;
+  if(f.wakeEnabled&&s.page==Page::Dial)f.mic=MicState::Listening;
   f.paired=f.online=s.available=true;
   f.calendar={20260520,30240};f.battery=86;f.time="08:24";f.status="演示模式";
   // The two flip-card entry points show one example each.
   bool preferences=s.page==Page::Settings||s.page==Page::Center;
-  if(!preferences)prefs&=1;
+  if(s.page==Page::Settings)prefs&=15;
+  if(!preferences)prefs&=(s.page==Page::Dial||s.page==Page::WakePanel)?17:1;
   if(s.page==Page::Dial)s=Study{};
   s.journal.done=8;
   if(s.page==Page::Home){
@@ -65,6 +68,7 @@ int visit(Study s,unsigned prefs){
     int dest=-1;
     Str kind="tap";
     if(a==A::Center)kind="center";
+    else if(a==A::Back&&s.page==Page::WakePanel)kind="voiceBack";
     else if(a==A::Settings)kind=s.page==Page::Center?"centerSettings":"settings";
     else if(a==A::Back&&s.page==Page::Settings)kind="home";
     else if(a==A::Back&&s.page==Page::Network)kind="networkBack";
@@ -86,25 +90,28 @@ int visit(Study s,unsigned prefs){
       }else{
         ui.navigate(next,a,626);
         if(a==A::Help)kind="help";
+        if(a==A::AI)kind="assistant";
+        if(a==A::ToggleWake)kind=ui.wakeEnabled?"voiceOn":"voiceOff";
         if(a==A::Learn)kind="learn";
         if(a==A::Guided)kind="guided";
         if(a==A::Network)kind=s.page==Page::Center?"centerNetwork":"network";
         if(a==A::Speak)kind="audio"+std::to_string(s.row);
-        if(a==A::Back)kind="back";
+        if(a==A::Back)kind=s.page==Page::Assistant?"backDial":"back";
         if(a==A::Replace)kind="replace";
         if(a==A::Repeat||a==A::Replace){next=Study{};next.available=true;next.suggested=s.suggested;next.left[0]=next.left[1]=1;next.open(a==A::Replace?s.requested:s.quick?2:s.subject,true,626);}
       }
-      dest=visit(next,ui.prefs.packed());
+      dest=visit(next,ui.prefs.packed()|(ui.wakeEnabled?16:0));
     }
     if(i)links+=",";
     links+="["+std::to_string(r.x)+","+std::to_string(r.y)+","+std::to_string(r.w)+","+std::to_string(r.h)+","+std::to_string(dest)+",\""+kind+"\"]";
   }
   int alternate=preferences?id:visit(s,prefs^1);
-  printf("node %d [%d,%d,%d,[%s]]\n",id,img,alternate,preferences?int(prefs):-1,links.c_str());
+  printf("node %d [%d,%d,%d,[%s]]\n",id,img,alternate,preferences?int(prefs&15):-1,links.c_str());
   return id;
 }
 int main(){
-  for(unsigned p=0;p<12;p++){
+  for(unsigned p=0;p<28;p++){
+    if((p&15)>=12)continue;
     Study s;
     int home=visit(s,p);
     s.page=Page::Settings;

@@ -5,7 +5,7 @@
 enum class Action {
   None,Back,Quick,Words,Times,Settings,Network,Silent,Motion,Brightness,
   Update,Clear,Erase,Replace,Speak,Reveal,ChoiceA,ChoiceB,ChoiceC,Flip,
-  Miss,Know,Next,Teach,Hint,Repeat,Learn,Center,AI,Guide,Guided,Step,Ask,Example,Help
+  Miss,Know,Next,Teach,Hint,Repeat,Learn,Center,AI,Guide,Guided,Step,Ask,Example,Help,WakePanel,ToggleWake
 };
 
 struct PreferencesUI {
@@ -62,8 +62,12 @@ struct Gesture {
       if(ui.contains(direction))return direction;
       return Action::None;
     }
-    if(dx<-112&&abs(dy)<65&&ui.contains(Action::Help))return Action::Help;
-    if(x<55&&dx>108&&abs(dy)<68&&ui.contains(Action::Back))return Action::Back;
+    if(abs(dy)<68){
+      if(dx<-112&&ui.contains(Action::AI))return Action::AI;
+      if(dx<-112&&ui.contains(Action::Help))return Action::Help;
+      if(dx>108&&ui.contains(Action::Center))return Action::Center;
+      if(dx>108&&ui.contains(Action::Back))return Action::Back;
+    }
     if(cancelled||ui.at(x,y)!=target)return Action::None;
     return target;
   }
@@ -108,3 +112,21 @@ struct Calendar{
     r[3]=bcd(date%100);r[4]=weekday();r[5]=bcd(date/100%100);r[6]=bcd(date/10000-2000);
   }
 };
+
+
+// The recognition task never navigates. The UI checks the page and policy
+// again before consuming an event, even when the panel is dark.
+enum class MicState {Off,Starting,Listening,Failed};
+inline bool canListen(const Study &s,bool optedIn,bool blocked,bool playing){
+  return optedIn&&!blocked&&!playing&&s.page==Page::Dial&&s.pending.empty();
+}
+inline bool wakeMatch(int id,float score){
+  return id==1&&score>=0.90f&&score<=1.f;
+}
+inline void monoFrame(const int16_t *in,int16_t *out,int samples){
+  // Some boards have an empty right slot. Never halve the active signal.
+  int64_t energy[2]={};
+  for(int i=0;i<samples*2;i++)energy[i&1]+=abs(int(in[i]));
+  int slot=energy[1]>energy[0]?1:0;
+  for(int i=0;i<samples;i++)out[i]=in[2*i+slot];
+}

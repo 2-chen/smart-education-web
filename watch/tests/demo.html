@@ -30,16 +30,16 @@ footer{font-size:13px;color:#9493aa;line-height:1.7;margin-top:24px}
 <main>
 <section><div class="shell"><div id="glass" aria-label="手表触控预览"><img id="face" alt="SAIL 手表界面" draggable="false"><div id="press" hidden></div></div></div></section>
 <aside><small>SAIL　/　交互预览</small><h1>你好，我是小帆</h1>
-<p>点表盘中央的光球，让小帆带你练三题。答题遇到困难时，向左滑动，看看分步提示。</p>
-<p>从表盘上滑进入学习，下滑打开控制中心。也可以点击底部按钮，或从左边缘右滑返回。</p>
+<p>表盘左滑找小帆，右滑打开控制中心。上滑进入学习，下滑也能打开控制中心。</p>
+<p>在控制中心点“语音唤醒”，开启后试试下方的模拟按钮。预览不会使用麦克风。</p>
 <div id="note" role="status">点击表盘上的按钮开始体验</div>
-<button id="reset">重新体验</button>
+<button id="mock" hidden>模拟说“小帆同学”</button> <button id="reset">重新体验</button>
 <footer>固件画面 · 410 × 502<br>使用固定示例题，单科翻卡各展示一题。预览仅含本机提示。时间、电量、进度和连接均为模拟，无需联网，不会写入手表。</footer></aside>
 </main>
 <script>
 const {images,nodes,audio,roots}=/*DATA*/;
 const byId=id=>document.getElementById(id),glass=byId('glass'),face=byId('face'),press=byId('press'),note=byId('note')
-let centerSettings=false,centerNetwork=false,vertical=false
+let wake=0,centerSettings=false,centerNetwork=false,vertical=false
 let prefs=4,current=roots[4][0],paused=-1,home=-1,player=null,drag=null
 function show(id,dir=0){
   current=id
@@ -48,12 +48,13 @@ function show(id,dir=0){
     if((setting&1)!==(prefs&1)&&paused>=0){paused=nodes[paused][1];home=nodes[home][1]}
     prefs=setting
   }
+  byId('mock').hidden=!wake||id!==roots[prefs|wake][0]
   face.src='data:image/png;base64,'+images[img]
   face.style.filter='brightness('+[.64,1,1.18][prefs>>2]+')'
   if(dir&&!(prefs&2)&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
     face.animate([{transform:(vertical?'translateY(':'translateX(')+dir*26+'%)',opacity:.42},{transform:'translate(0)',opacity:1}],{duration:155,easing:'ease-out'})
 }
-function go(link){
+function go(link,horizontal=false){
   if(!link)return
   let [x,y,w,h,id,kind]=link
   if(player)player.pause()
@@ -62,21 +63,25 @@ function go(link){
   if(kind==='pause'){paused=current;home=id;note.textContent='已保留进度，点原来的练习可继续。'}
   if(kind==='resume'){id=paused;paused=home=-1}
   if(kind==='replace')paused=home=-1
-  vertical=['dialDown','dialUp','learn','center'].includes(kind)
-  if(kind==='dialDown'||kind==='dialUp')id=roots[prefs][0]
-  if(kind==='center')id=roots[prefs][2]
+  vertical=!horizontal&&['dialDown','dialUp','learn','center'].includes(kind)
+  if(kind==='voiceOn'){
+    wake=16;note.textContent='唤醒已模拟开启。真机请说“小帆同学”。'
+  }
+  if(kind==='voiceOff'){wake=0;note.textContent='模拟唤醒已关闭。'}
+  if(['dialDown','dialUp','voiceOn','backDial'].includes(kind))id=roots[prefs|wake][0]
+  if(['center','voiceOff','voiceBack'].includes(kind))id=roots[prefs|wake][2]
   if(kind==='learn'&&home>=0)id=home
   if(kind==='guided'&&paused>=0){id=paused;paused=home=-1}
   if(kind==='settings'||kind==='centerSettings'){centerSettings=kind==='centerSettings';id=roots[prefs][1]}
   if(kind==='network'||kind==='centerNetwork')centerNetwork=kind==='centerNetwork'
-  if(kind==='networkBack')id=roots[prefs][centerNetwork?2:1]
-  if(kind==='home')id=centerSettings?roots[prefs][2]:home>=0?home:nodes[roots[prefs][0]][3].find(r=>r[5]==='learn')[4]
+  if(kind==='networkBack')id=roots[prefs|wake][centerNetwork?2:1]
+  if(kind==='home')id=centerSettings?roots[prefs|wake][2]:home>=0?home:nodes[roots[prefs][0]][3].find(r=>r[5]==='learn')[4]
   if(kind.startsWith('audio')){
     player=new Audio('data:audio/wav;base64,'+audio[kind])
     player.play().catch(()=>{note.textContent='请检查浏览器的声音权限。'})
   }
   if(id<0)return
-  const reverse=['pause','home','back','center','dialDown','networkBack'].includes(kind)
+  const reverse=horizontal||['pause','home','back','center','dialDown','networkBack'].includes(kind)
   show(id,kind.startsWith('audio')||nodes[id][2]>=0&&nodes[current][2]>=0?0:reverse?-1:1)
 }
 function point(e){
@@ -100,14 +105,15 @@ glass.onpointerup=e=>{
   if(!drag||!e.isPrimary)return
   const p=point(e),d=drag;drag=null;press.hidden=true
   const dx=p.x-d.x,dy=p.y-d.y,links=nodes[current][3]
-  if(Math.abs(dy)>94&&Math.abs(dy)>Math.abs(dx)*1.5)go(links.find(l=>(dy<0?['learn','dialUp']:['center','dialDown']).includes(l[5])))
-  else if(dx<-112&&Math.abs(dy)<65)go(links.find(l=>l[5]==='help'))
-  else if(d.x<55&&p.x-d.x>108&&Math.abs(p.y-d.y)<68)go(nodes[current][3].find(l=>l[0]===63||l[5]==='back'||l[5]==='dialDown'))
+  if(Math.abs(dy)>=94&&Math.abs(dy)>Math.abs(dx)*1.5)go(links.find(l=>(dy<0?['learn','dialUp']:['center','dialDown']).includes(l[5])))
+  else if(dx<-112&&Math.abs(dy)<68)go(links.find(l=>['help','assistant'].includes(l[5])))
+  else if(dx>108&&Math.abs(dy)<68)go(links.find(l=>l[0]===63||['center','back','dialDown','pause','backDial','voiceBack','dialUp','networkBack','home'].includes(l[5])),true)
   else if(!d.cancel&&d.key===p.key)go(p.key)
 }
 glass.onpointercancel=()=>{drag=null;press.hidden=true}
 glass.onmousemove=e=>{glass.style.cursor=point(e).key?'pointer':'default'}
-byId('reset').onclick=()=>{player?.pause();prefs=4;paused=home=-1;show(roots[4][0]);note.textContent='点击表盘上的按钮开始体验'}
+byId('mock').onclick=()=>{if(wake)go(nodes[current][3].find(l=>l[5]==='assistant'))}
+byId('reset').onclick=()=>{wake=0;player?.pause();prefs=4;paused=home=-1;show(roots[4][0]);note.textContent='点击表盘上的按钮开始体验'}
 show(current)
 </script>
 </html>
