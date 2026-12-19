@@ -2,8 +2,9 @@
 #include "generated.h"
 #include <string>
 #include <array>
+#include <vector>
 
-enum class Page {Dial, Overview, Center, WakePanel, Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach, Settings, Network, Switch, Reset, Update};
+enum class Page {Dial, Overview, Inbox, Focus, Custom, Center, WakePanel, Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach, Settings, Network, Switch, Reset, Update};
 struct Card {
   int subject=0,row=0,reason=0;
 };
@@ -54,9 +55,62 @@ struct Journal{
     if(date>0&&day!=date){day=date;done=0;}
   }
 };
+struct CustomCard {
+  std::string q,a,d1,d2,hint;
+  const char *option(int slot)const{return slot==0?a.c_str():slot==1?d1.c_str():d2.c_str();}
+};
+struct CustomDeck {
+  std::string version,title,wanted;
+  std::vector<CustomCard> cards;
+  int index=0,right=0,selected=-1,order[3]={0,1,2};
+  bool answered=false,correct=false,done=false;
+  void start(unsigned seed){
+    if(cards.empty())return;
+    index=0;right=0;done=false;
+    shuffle(seed);
+  }
+  void shuffle(unsigned seed){
+    answered=false;correct=false;selected=-1;
+    unsigned pos=seed%3,step=1+(seed/3)%2;
+    for(unsigned i=0;i<3;i++)order[i]=(pos+i*step)%3;
+  }
+  void pick(int i){
+    if(answered||done||i<0||i>=3||index>=int(cards.size()))return;
+    selected=order[i];correct=(selected==0);answered=true;
+    if(correct)right++;
+  }
+  void nextCard(unsigned seed){
+    if(index+1>=int(cards.size())){done=true;return;}
+    index++;shuffle(seed);
+  }
+};
+struct FocusTimer {
+  int minutes=10,remaining=600;
+  bool running=false,finished=false,reported=false;
+  void cycle(){
+    if(running)return;
+    minutes=minutes==5?10:minutes==10?15:5;
+    remaining=minutes*60;finished=false;reported=false;
+  }
+  void toggle(){
+    if(finished){reset();return;}
+    running=!running;
+  }
+  void reset(){
+    running=false;finished=false;reported=false;remaining=minutes*60;
+  }
+  bool tickSecond(){
+    if(!running||remaining<=0)return false;
+    remaining--;
+    if(remaining==0){running=false;finished=true;return true;}
+    return true;
+  }
+};
 struct Study {
   Page page=Page::Dial,settingParent=Page::Home;
   Journal journal;
+  CustomDeck custom;
+  FocusTimer focus;
   Plan recommendation{};
   int step=0,topic=0;
   std::string explanation;
@@ -120,14 +174,14 @@ struct Study {
   int missed=0,retried=0,fixed=0,reason=0,selected=-1;
   unsigned seed=0;
   int order[3]={},priorPosition[3]={};
-  bool corrected[3]={},hint=false;
+  bool corrected[3]={},hint=false,flagged=false,taught=false;
   static int length(int s) {
     return s ? sizeof(maths)/sizeof(*maths) : sizeof(english)/sizeof(*english);
   }
   const char *side(int i) const {return subject ? maths[row][i] : english[row][i];}
   const char *quiz(int i) const {return subject ? timesQuiz[row][i] : wordsQuiz[row][i];}
   bool practicing() const {
-    return page==Page::Assistant||page==Page::Guide||page==Page::Model||page==Page::Question || page==Page::Answer || page==Page::Result || page==Page::Teach;
+    return page==Page::Assistant||page==Page::Guide||page==Page::Model||page==Page::Question || page==Page::Answer || page==Page::Result || page==Page::Teach || page==Page::Custom;
   }
   Plan localPlan()const{
     Plan plan;
@@ -169,7 +223,7 @@ struct Study {
     if(quick){
       Card card=correcting()?retry[retried]:round[done];
       subject=card.subject;row=card.row;reason=card.reason;
-      heard=revealed=false;selected=-1;
+      heard=revealed=flagged=false;selected=-1;
       unsigned pos=seed%3,step=1+(seed/3)%2;
       seed=seed/6;
       for(unsigned i=0;i<3;i++)order[i]=(pos+i*step)%3;
@@ -184,7 +238,7 @@ struct Study {
     if(!quick||page!=Page::Finish)return;
     Card focus=missed?retry[0]:round[0];
     for(int i=0;i<missed;i++)if(!corrected[i]){focus=retry[i];break;}
-    subject=focus.subject;row=focus.row;hint=false;
+    subject=focus.subject;row=focus.row;hint=false;taught=false;
     page=Page::Teach;
   }
   void choose(int i,const std::string &id){

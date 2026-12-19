@@ -145,4 +145,20 @@ int main(){
     s.page=Page::Finish;draw();
     s.teach();draw();s.hint=true;draw();
   }
+  // P0/P1/P2 firmware state & voice command checks
+  s=Study{};f.noticeId="n1";f.noticeTitle="护眼提醒";f.noticeBody="课间远眺";
+  f.taskId="t1";f.taskFrom="老师";f.taskTitle="读五分钟英语";
+  f.praiseId="p1";f.praiseFrom="家长";f.praiseText="讲得真清楚！";
+  s.page=Page::Inbox;draw();
+  f.navigate(s,A::SeenPraise,0);assert(f.praiseId.empty());
+  f.navigate(s,A::DoneTask,0);assert(f.taskId.empty());
+  f.navigate(s,A::AckNotice,0);assert(f.noticeId.empty());
+  s.page=Page::Focus;s.focus.cycle();assert(s.focus.minutes==15);
+  s.focus.toggle();assert(s.focus.running);s.focus.tickSecond();assert(s.focus.remaining==899);draw();
+  s.focus.reset();assert(!s.focus.running&&s.focus.remaining==900);
+  s.custom.cards={{"smoke","烟","树","河","工厂烟囱"}};s.custom.version="12345678";s.custom.title="环保卡";
+  f.navigate(s,A::CustomDeck,7);assert(s.page==Page::Custom);draw();
+  s.custom.pick(0);draw();
+  assert(voiceCommand(1,.95f)==1&&voiceCommand(5,.92f)==5&&voiceCommand(2,.5f)==0&&voiceCommand(6,.99f)==0);
+  s.page=Page::Question;assert(canVoiceCommand(s,true,false,false));
 }

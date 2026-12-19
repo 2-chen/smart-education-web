@@ -184,3 +184,117 @@ test('本机模型须主动启用，只使用内置题目，重复轮询共用�
  await engine.enable(false)
  assert.equal(engine.ask(['a','b'],false),'')
 })
+
+test('P0: 校园通知、家校任务、手表标疑留到平板、亲子讲解与家长点赞全链路打通',()=>{
+ const {watch,link,send}=setup()
+ const school=link('school'),teacher=link('teacher'),parent=link('parent'),tablet=link('student','tablet')
+ // 1. School notice -> Watch dial -> Watch ackNotice -> School receipt +1
+ const note=send(school,{type:'announce',to:'c3',topic:2}).campus.news[0]
+ const kidCode=send(parent,{type:'rolePlan',choice:'1'}).people[0].playCode
+ send(teacher,{type:'tcPlan',code:kidCode,choice:'0'})
+ let d=watch({dial:1})
+ assert.equal(d.notice[0],note.id)
+ assert.equal(d.notice[1],'课间护眼提醒')
+ assert.ok(d.task&&d.task[1]==='老师')
+ assert.equal(watch({dial:1,id:'a'.repeat(16),action:{type:'ackNotice',id:note.id}}).accepted,true)
+ assert.equal(watch({dial:1,id:'b'.repeat(16),action:{type:'done',id:d.task[0],done:true}}).accepted,true)
+ // Duplicate ack must not double count
+ assert.equal(watch({dial:1,id:'a'.repeat(16),action:{type:'ackNotice',id:note.id}}).accepted,true)
+ assert.equal(send(school,{type:'pause',to:'c2',value:false}).campus.news[0].receipts,1)
+ assert.equal(watch({dial:1}).notice,undefined)
+ // 2. Watch flag -> Tablet & Parent see it -> Tablet resolves it
+ const ver=watch().version
+ assert.equal(watch({dial:1,version:ver,id:'c'.repeat(16),action:{type:'flag',deck:'decimal',row:0}}).accepted,true)
+ assert.equal(watch({dial:1}).flags,1)
+ const tView=send(tablet,{type:'listen',deck:'earth'})
+ assert.equal(tView.people[0].watchFlags.length,1)
+ assert.equal(tView.people[0].watchFlags[0].resolved,false)
+ const flagId=tView.people[0].watchFlags[0].id
+ send(tablet,{type:'resolveFlag',id:flagId})
+ assert.equal(watch({dial:1}).flags,undefined)
+ // 3. Watch teachDone -> Parent sees & praises -> Watch sees praise & marks seen
+ assert.equal(watch({dial:1,version:ver,id:'d'.repeat(16),action:{type:'teachDone',deck:'earth',row:0}}).accepted,true)
+ const teachLog=send(parent,{type:'limits',screen:45,sound:60,games:true,create:true}).people[0].teachLogs[0]
+ assert.equal(teachLog.praised,false)
+ send(parent,{type:'praise',choice:0,teachId:teachLog.id})
+ d=watch({dial:1})
+ assert.equal(d.praise[1],'家长')
+ assert.equal(d.praise[2],'讲得真清楚！')
+ assert.equal(watch({dial:1,id:'e'.repeat(16),action:{type:'seenPraise',id:d.praise[0]}}).accepted,true)
+ assert.equal(watch({dial:1}).praise,undefined)
+})
+
+test('P1: SAIL Studio 自定义小工具推送到手表、安全校验、手表作答与积分兑换益智时长',async()=>{
+ const {extractWatchDeck,validateWatchDeck}=await import('../../docs/watch-deck.js')
+ const {inspect}=await import('../../docs/guardian.js')
+ const {watch,link,send}=setup()
+ const tablet=link('student','tablet'),parent=link('parent')
+ // Guardian blocks unsafe custom content
+ assert.throws(()=>validateWatchDeck({title:'同学颜值排名',cards:[['谁最丑','张三','李四','王五','提示']]},inspect))
+ // Extract from Studio project and push from tablet to watch
+ const project={
+  title:'环保小测验',
+  lines:[
+   'page|main|环保闯关',
+   'ask|smoke 的中文是？|烟|想一想工厂烟囱',
+   'ask|dirty 的中文是？|脏的|和 clean 相反',
+   'ask|plant 的中文是？|种植|种一棵树'
+  ]
+ }
+ const deck=extractWatchDeck(project)
+ assert.equal(deck.cards.length,3)
+ send(tablet,{type:'pushWatchDeck',title:deck.title,cards:deck.cards})
+ const meta=watch({dial:1})
+ assert.equal(meta.cver,deck.version)
+ assert.equal(meta.ctitle,'环保小测验')
+ assert.equal(meta.ccnt,3)
+ const fetched=watch({dial:1,wantDeck:1})
+ assert.equal(fetched.cdeck.v,deck.version)
+ assert.equal(fetched.cdeck.cards.length,3)
+ // Watch submits custom card attempt + focus timer (15m => +30 pts)
+ assert.equal(watch({dial:1,id:'1'.repeat(16),action:{type:'customAttempt',deckVer:deck.version,index:0,ok:true}}).accepted,true)
+ assert.equal(watch({dial:1,id:'2'.repeat(16),action:{type:'focus',minutes:15}}).accepted,true)
+ const ptsView=watch({dial:1})
+ assert.equal(ptsView.pts,32)
+ // Redeem 30 pts for 5 min puzzle time on tablet
+ const afterRedeem=send(tablet,{type:'redeemPoints'})
+ assert.equal(afterRedeem.people[0].play.bonus,300)
+ assert.equal(afterRedeem.people[0].sailPoints.total,2)
+ // Disabling games blocks redemption
+ assert.equal(watch({dial:1,id:'3'.repeat(16),action:{type:'focus',minutes:15}}).accepted,true)
+ send(parent,{type:'limits',screen:45,sound:60,games:false,create:true})
+ assert.throws(()=>send(tablet,{type:'redeemPoints'}))
+})
+
+test('P2: 本地 JSON 持久化跨重启保留学情、小工具与积分，支持重置',async()=>{
+ const {tmpdir}=await import('node:os')
+ const {join}=await import('node:path')
+ const {unlinkSync,existsSync}=await import('node:fs')
+ const storePath=join(tmpdir(),'sail-persist-test-'+Date.now()+'.json')
+ try{
+  const hub1=createNetwork(Date.now,null,{storePath})
+  const w1=hub1.join(hub1.issue({role:'student',device:'watch'}))
+  const t1=hub1.join(hub1.issue({role:'student',device:'tablet'}))
+  const p1=hub1.join(hub1.issue({role:'parent'}))
+  const ver=hub1.exchange(w1,{watch:1}).version
+  hub1.exchange(t1,{id:'4'.repeat(16),action:{type:'pushWatchDeck',title:'古诗卡',cards:[['床前明月光','疑是地上霜','举头望明月','低头思故乡','李白静夜思']]}})
+  hub1.exchange(w1,{watch:1,dial:1,version:ver,id:'5'.repeat(16),action:{type:'flag',deck:'earth',row:1}})
+  hub1.exchange(w1,{watch:1,dial:1,id:'6'.repeat(16),action:{type:'focus',minutes:10}})
+  assert.ok(existsSync(storePath))
+  // Simulate full server restart with new createNetwork pointing to same storePath
+  const hub2=createNetwork(Date.now,null,{storePath})
+  const w2=hub2.join(hub2.issue({role:'student',device:'watch'}))
+  const resumed=hub2.exchange(w2,{watch:1,dial:1})
+  assert.equal(resumed.ctitle,'古诗卡')
+  assert.equal(resumed.flags,1)
+  assert.equal(resumed.pts,20)
+  // Reset restores clean demo state
+  hub2.resetData()
+  const fresh=hub2.exchange(w2,{watch:1,dial:1})
+  assert.equal(fresh.ctitle,undefined)
+  assert.equal(fresh.flags,undefined)
+  assert.equal(fresh.pts,undefined)
+ }finally{
+  if(existsSync(storePath))unlinkSync(storePath)
+ }
+})

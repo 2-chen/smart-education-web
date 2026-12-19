@@ -1,7 +1,8 @@
 // Only the two fixed demonstration decks are embedded in the watch.
 import {createHash} from 'node:crypto'
-import {pool,nextRow,count,logs,reviewSchedule} from '../docs/model.js?v=school2'
-import {blocked} from '../docs/campus.js'
+import {pool,nextRow,count,logs,reviewSchedule,today} from '../docs/model.js?v=school2'
+import {blocked,schoolNotices,bulletin} from '../docs/campus.js'
+import {pointsState} from '../docs/reward.js?v=school2'
 export const subjects=[['earth','meaning'],['decimal','times']]
 const apps=p=>subjects.map(([deck,mode])=>{
  const app=p.apps.find(a=>a.deck===deck&&a.mode===mode)
@@ -64,7 +65,24 @@ export function watchView(room,p,now,dial=false){
  const view={watch:1,time,lock,version:version(p)}
  if(dial){
   view.date=now.getFullYear()*10000+(now.getMonth()+1)*100+now.getDate()
-  if(!lock)view.progress=dialStats(p)
+  if(!lock){
+   view.progress=dialStats(p)
+   const note=schoolNotices(room).find(n=>!p.ack?.includes(n.id))
+   if(note)view.notice=[note.id,bulletin[note.topic][0],bulletin[note.topic][1]]
+   const task=(p.tasks||[]).find(t=>t.day===today()&&t.from&&!t.done)
+   if(task)view.task=[task.id,task.from==='teacher'?'老师':'家长',task.name.replace(/^(老师|家长) · /,'')]
+   const pr=(p.praises||[]).find(x=>!x.seen)
+   if(pr)view.praise=[pr.id,pr.from==='teacher'?'老师':'家长',pr.text]
+   const flags=(p.watchFlags||[]).filter(f=>!f.resolved).length
+   if(flags)view.flags=flags
+   if(p.watchDeck?.cards?.length){
+    view.cver=p.watchDeck.version
+    view.ctitle=p.watchDeck.title
+    view.ccnt=p.watchDeck.cards.length
+   }
+   const pts=pointsState(p).total
+   if(pts)view.pts=pts
+  }
  }
  if(!lock)view.sprint=sprint(p)
  if(!lock)view.next=apps(p).map(app=>{

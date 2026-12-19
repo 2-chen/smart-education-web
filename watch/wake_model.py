@@ -15,10 +15,19 @@ weights={name:(source/name).read_bytes() for name in expected}
 for name,content in weights.items():
     if sha256(content).hexdigest()!=expected[name]:raise ValueError('Wrong ESP-SR version: '+name)
 vocab={line.split()[0].lstrip('▁') for line in weights['vocab'].decode().splitlines()}
-phrase='xiao fan tong xue'
-assert set(phrase.split())<=vocab
-# Same file table as Espressif model/pack_model.py. The only command is Xiaofan.
-models={'mn6_cn':weights,'fst':{'commands_cn.txt':('1,'+phrase+'\n').encode()}}
+commands=[
+ (1,'xiao fan tong xue'),
+ (2,'xia yi ti'),
+ (3,'zai ting yi bian'),
+ (4,'gei ge ti shi'),
+ (5,'liu dao ping ban'),
+]
+phrase=commands[0][1]
+for _,cmd in commands:
+    assert set(cmd.split())<=vocab
+# Same file table as Espressif model/pack_model.py. Offline commands stay on-device.
+command_table=''.join(f'{cid},{cmd}\n' for cid,cmd in commands).encode()
+models={'mn6_cn':weights,'fst':{'commands_cn.txt':command_table}}
 offset=4+sum(36+40*len(files) for files in models.values())
 header=bytearray(struct.pack('<I',len(models)))
 payload=bytearray()
@@ -32,6 +41,9 @@ binary=here/'generated/wake.bin'
 binary.parent.mkdir(exist_ok=True)
 binary.write_bytes(header+payload)
 asm='.pushsection .rodata.sail_wake,"a",@progbits\n.balign 16\n.global sail_wake\nsail_wake:\n.incbin "'+str(binary)+'"\n.popsection\n'
+phrases_cpp=','.join(json.dumps(cmd) for _,cmd in commands)
 (here/'SAIL/generatedWake.h').write_text('#pragma once\n// '+sha256(header+payload).hexdigest()+'\n'
     'extern "C" const unsigned char sail_wake[];\nasm('+json.dumps(asm)+');\n'
-    'static const char wakePhrase[]="'+phrase+'";\n')
+    'static const char wakePhrase[]="'+phrase+'";\n'
+    '#define SAIL_VOICE_COMMANDS 5\n'
+    'static const char *const wakePhrases[SAIL_VOICE_COMMANDS]={'+phrases_cpp+'};\n')

@@ -2,7 +2,8 @@ import {esc,icon,select} from './ui.js'
 import {today} from './model.js?v=school2'
 import {entries,report} from './mistake-book.js?v=studio1'
 import {secondClass} from './classdemo.js?v=campus1'
-import {classSummary,deviceNames,classNames,limits,effective,usage,policy,schoolNotices,roomId,bulletin,updateFamily,updateSchool,blocked} from './campus.js'
+import {classSummary,deviceNames,classNames,limits,effective,usage,policy,schoolNotices,roomId,bulletin,updateFamily,updateSchool,blocked,praiseChoices} from './campus.js'
+import {pointsState} from './reward.js?v=school2'
 const familyNav={overview:['sun','家庭首页'],growth:['chart-spline','成长报告'],coach:['book-marked','错题陪练'],devices:['tablet','设备与时间'],messages:['notebook-tabs','家校消息']}
 const schoolNav={overview:['graduation-cap','校园总览'],classes:['users-round','班级教学'],fleet:['monitor','设备管理'],news:['notebook-pen','通知中心'],policy:['lock-keyhole','安全策略']}
 const button=(act,label,cls='text')=>`<button type="button" data-port="${act}" class="${cls}">${label}</button>`
@@ -40,9 +41,16 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
  function plans(p){
   return (p.tasks||[]).filter(t=>t.day===today()&&['parent','teacher'].includes(t.from)).map(t=>row('circle-check',esc(t.name),t.from==='teacher'?'老师布置':'家人安排',tag(t.done?'已完成':'待完成',t.done))).join('')||empty('今天还没有家校任务。')
  }
+ function watchBridge(p){
+  const teaches=(p.teachLogs||[]).slice(0,4).map(t=>row('smile','讲给家人听 · '+esc(t.label),t.day+' · 不录音不打分，口头复述打卡',t.praised?tag('已点赞鼓励',true):'<div class="tcActions">'+button('praise:0:'+t.id,praiseChoices[0],'soft')+button('praise:1:'+t.id,praiseChoices[1],'text')+'</div>')).join('')
+  const flags=(p.watchFlags||[]).filter(f=>!f.resolved)
+  const flagRow=flags.length?row('watch','手表带回 '+flags.length+' 道卡壳题',flags.slice(0,3).map(f=>esc(f.label)).join('、')+' · 建议在平板端一起深挖',tag('待深挖')):''
+  return teaches+flagRow
+ }
  function coaching(p){
   const replies=(p.responses||[]).slice(0,8).map(t=>row(t.role==='parent'?'smile':'graduation-cap',esc(t.message),t.day+' · '+(t.role==='teacher'?'老师布置':'家庭反馈'),t.role==='teacher'?tag(t.done?'已完成':'待复练',t.done):'')).join('')
-  return '<div class="cpColumns">'+block('陪孩子一起复习',feedback(p))+'<div>'+block('安排课后小任务',`<form id="familyPlan"><label>今天试试<select name="choice">${select(['一起读五分钟英语','请孩子讲一道今天的题','放下屏幕，听一段小帆跟读'])}</select></label><button class="primary">加入孩子的计划</button></form>`)+block('今日计划',plans(p))+block('近期反馈',replies||empty('陪练反馈会记录在这里。'))+'</div></div>'
+  const bridge=watchBridge(p)
+  return '<div class="cpColumns">'+block('陪孩子一起复习',feedback(p))+'<div>'+(bridge?block('手表联动动态',bridge):'')+block('安排课后小任务',`<form id="familyPlan"><label>今天试试<select name="choice">${select(['一起读五分钟英语','请孩子讲一道今天的题','放下屏幕，听一段小帆跟读'])}</select></label><button class="primary">加入孩子的计划</button></form>`)+block('今日计划',plans(p))+block('近期反馈',replies||empty('陪练反馈会记录在这里。'))+'</div></div>'
  }
  function familyView(){
   const p=selected(),cfg=limits(p),limit=effective(state,p),time=usage(p),name=esc(p.name||'孩子')
@@ -69,8 +77,9 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
   let content
   if(family==='overview'){
    content=`<section class="familyHero"><div><small>${esc(p.grade||'学习空间')} · ${mode()}</small><h2>${name}的今天</h2><p>${status|| (logs.length?'已练习 '+logs.length+' 题，独立讲讲今天的收获吧。':'从一起读五分钟英语开始吧。')}</p>${button('coach','陪孩子复习 '+icon('arrow-right',15),'primary')}</div><img src="art/bear.svg" alt="小帆"></section>`
-   content+=tiles([['notebook-tabs','今日作答',logs.length,'题','growth'],['headphones','听练',audio,'次','growth'],['timer','安静陪学',focus,'分钟','growth'],['book-marked','待巩固',needs.length,'题','coach']])
-   content+='<div class="cpColumns"><div>'+block('今日计划',plans(p),more('coach','安排任务'))+block('学校通知',familyRows(),more('messages'))+'</div><div>'+block('设备时间',times+'<div class="tcActions">'+pause+more('devices','管理设备')+'</div>')+block('近七天练习量',chart(weeks),more('growth','成长报告'))+'</div></div>'
+   content+=tiles([['notebook-tabs','今日作答',logs.length,'题','growth'],['timer','专注陪学',focus,'分钟','growth'],['sparkles','航海积分',pointsState(p).total,'分','growth'],['book-marked','待巩固',needs.length,'题','coach']])
+   const bridge=watchBridge(p)
+   content+='<div class="cpColumns"><div>'+(bridge?block('手表联动动态',bridge,more('coach','全部陪练')):'')+block('今日计划',plans(p),more('coach','安排任务'))+block('学校通知',familyRows(),more('messages'))+'</div><div>'+block('设备时间',times+'<div class="tcActions">'+pause+more('devices','管理设备')+'</div>')+block('近七天练习量',chart(weeks),more('growth','成长报告'))+'</div></div>'
   }else if(family==='growth'){
    const methods=[['words','英语','languages'],['math','数学','calculator'],['poem','语文','book-open'],['cards','综合','layers']]
    const detail=methods.map(([k,v,i])=>{
@@ -125,7 +134,7 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
   }catch(e){toast(e.message)}
  }
  function act(key,role){
-  const [cmd,arg]=key.split(':')
+  const [cmd,arg,arg2]=key.split(':')
   if(Object.hasOwn(role==='school'?schoolNav:familyNav,cmd)){
    if(role==='school')school=cmd
    else family=cmd
@@ -137,6 +146,7 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
    if(cmd==='familyPause')return apply({type:'pauseFamily',value:!cfg.paused},role,cfg.paused?'已恢复家庭设备。':'已暂停家庭设备。')
    if(cmd==='device')return apply({type:'device',device:arg,value:!cfg.disabled?.includes(arg)},role,'设备设置已更新。')
    if(cmd==='ack')return apply({type:'ack',id:arg},role,'回执已送达。')
+   if(cmd==='praise')return apply({type:'praise',choice:+arg,teachId:arg2},role,'鼓励已送到孩子的手表。')
   }
   if(role!=='school')return
   if(cmd==='detail'){

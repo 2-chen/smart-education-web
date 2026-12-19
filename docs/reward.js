@@ -1,10 +1,30 @@
 import key from './teacher-key.js?v=school2'
 import {today} from './model.js?v=school2'
 
-export const initialSeconds=600,maxBonus=600
+export const initialSeconds=600,maxBonus=600,pointsPerReward=30,rewardMinutes=5,maxDailyPoints=60
 export function daily(p){
  if(p.play?.day!==today())p.play={day:today(),used:0,bonus:0,claimed:[],solved:0,chessBest:null}
  return p.play
+}
+export function pointsState(p){
+ if(!p.sailPoints||typeof p.sailPoints.total!=='number')p.sailPoints={day:today(),earned:0,total:0}
+ if(p.sailPoints.day!==today()){p.sailPoints.day=today();p.sailPoints.earned=0}
+ return p.sailPoints
+}
+export function awardPoints(p,amount){
+ if(!Number.isFinite(amount)||amount<=0)return 0
+ const s=pointsState(p)
+ const gain=Math.max(0,Math.min(Math.round(amount),maxDailyPoints-s.earned))
+ s.earned+=gain;s.total+=gain
+ return gain
+}
+export function redeemPoints(p){
+ const s=pointsState(p),d=daily(p)
+ if(s.total<pointsPerReward)throw Error('航海积分不足，需要 '+pointsPerReward+' 积分（当前 '+s.total+' 积分）。')
+ if(d.bonus+rewardMinutes*60>maxBonus)throw Error('今天兑换或奖励的益智时长已达上限（10 分钟）。')
+ s.total-=pointsPerReward
+ d.bonus+=rewardMinutes*60
+ return rewardMinutes
 }
 export const timeLeft=p=>Math.max(0,initialSeconds+daily(p).bonus-daily(p).used)
 export const clock=n=>[Math.floor(n/60),n%60].map(i=>String(i).padStart(2,'0')).join(':')

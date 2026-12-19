@@ -11,7 +11,8 @@ import {createNetwork} from './sessions.mjs'
 
 const root=fileURLToPath(new URL('../docs/',import.meta.url))
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.m4a':'audio/mp4','.wasm':'application/wasm'}
-const admin=randomBytes(32).toString('base64url'),coach=tutor(),hub=createNetwork(Date.now,coach)
+const storePath=process.env.SAIL_DATA_FILE||(process.env.SAIL_TEST?'':fileURLToPath(new URL('../.sail-demo-state.json',import.meta.url)))
+const admin=randomBytes(32).toString('base64url'),coach=tutor(),hub=createNetwork(Date.now,coach,{storePath})
 const available=()=>Object.values(networkInterfaces()).flat().filter(x=>x.family==='IPv4'&&!x.internal&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.address)).map(x=>x.address)
 const loopback='127.0.0.1'
 let lan=null,ip='',port
@@ -44,13 +45,14 @@ async function handler(req,res){
     if(data.op==='network')await setLAN(data.address)
     if(data.op==='revoke')hub.revoke(data.id)
     if(data.op==='clear')hub.clear()
+    if(data.op==='resetData')hub.resetData()
     if(data.op==='issue'){
      const ticket=hub.issue(data)
      const address='http://'+(ip||loopback)+':'+port+'/?live=1#pair='+ticket
      const qr=qrcode(0,'M');qr.addData(address);qr.make()
      return json(200,{address,qr:qr.createDataURL(5,20)})
     }
-    return json(200,{...hub.roster(),model:coach.enabled,ip,interfaces:available()})
+    return json(200,{...hub.roster(),model:coach.enabled,persistent:hub.persistent,ip,interfaces:available()})
    }
    if(data.ticket){
     const issued=hub.join(data.ticket,data.watch===1)

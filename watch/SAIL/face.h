@@ -149,8 +149,12 @@ struct Face : Controls {
     if(!detail.empty())label(detail,61,23,muted,333,84);
   }
   Calendar calendar;
-  int battery=-1,goal=14;
+  int battery=-1,goal=14,flagCount=0,sailPoints=0;
   bool charging=false,model=false;
+  Text noticeId,noticeTitle,noticeBody;
+  Text taskId,taskFrom,taskTitle;
+  Text praiseId,praiseFrom,praiseText;
+  bool hasInbox()const{return !praiseId.empty()||!noticeId.empty()||!taskId.empty();}
   void orbAt(int y,bool small){
     int w=small?82:196;
     const auto *art=small?miniOrb:orb;
@@ -221,7 +225,12 @@ struct Face : Controls {
     up=A::Learn;down=A::Center;left=A::AI;right=A::Overview;
   }
   void overview(const Study &s){
-    top("学习一览",time);
+    top("学习一览",hasInbox()?"":time);
+    if(hasInbox()&&!blocked()){
+      tile(333,61,96,50,25,!praiseId.empty()?0x3f233f:0x1b3337);
+      label(!praiseId.empty()?"点赞":"消息",60,23,!praiseId.empty()?pink:mint,333);
+      add(A::Inbox,333,61,106,66);
+    }
     bool known=goal>0;
     unsigned done=known?std::min(s.journal.done,unsigned(goal)):0;
     bool complete=known&&done==unsigned(goal);
@@ -257,6 +266,35 @@ struct Face : Controls {
     else if(resume)button(A::Resume,"继续练习",421,282,accent,205,64);
     else if(ready)button(A::Quick,"开始三题",421,282,accent,205,64);
     else button(A::Learn,"打开学习",421,282,accent,205,64);
+  }
+  void inbox(){
+    top("家校动态");
+    int y=148;
+    if(!praiseId.empty()){
+      tile(205,y,364,96,28,0x351e37);
+      label(praiseFrom+"点赞鼓励",y-22,23,pink,132,210);
+      label(praiseText,y+16,29,white,146,230);
+      button(A::SeenPraise,"收下",y,92,accent,332,56);
+      y+=112;
+    }
+    if(!taskId.empty()&&y<420){
+      tile(205,y,364,96,28,0x1d233a);
+      label(taskFrom+"任务",y-22,23,blue,120,190);
+      label(taskTitle,y+16,23,white,146,230);
+      button(A::DoneTask,"完成",y,92,accent,332,56);
+      y+=112;
+    }
+    if(!noticeId.empty()&&y<420){
+      tile(205,y,364,96,28,0x152d2f);
+      label("学校通知 · "+noticeTitle,y-22,23,mint,146,230);
+      label(noticeBody,y+16,23,ink,146,230);
+      button(A::AckNotice,"收到",y,92,soft,332,56);
+      y+=112;
+    }
+    if(y==148){
+      label("暂时没有新消息",242,29,ink);
+      label("老师任务、通知和家人鼓励会在这里出现",286,23,muted,205,350);
+    }
   }
   void center(){
     top("控制中心");
@@ -296,8 +334,8 @@ struct Face : Controls {
       label("麦克风或模型未就绪",287,23,apricot);
       label("请重启或检查固件",325,23,muted);
     }else{
-      label("在表盘和息屏时使用麦克风",285,23,ink);
-      label("仅本机识别 · 会增加耗电",323,23,muted);
+      label("唤醒：小帆同学 · 练题支持离线指令",285,23,ink,205,360);
+      label("下一题 / 再听一遍 / 给个提示 / 留到平板",323,23,muted,205,360);
     }
     if(sound||wakeEnabled)
       button(A::ToggleWake,wakeEnabled?"关闭语音唤醒":"开启语音唤醒",411,298,wakeEnabled?soft:accent);
@@ -374,10 +412,72 @@ struct Face : Controls {
       add(i?A::Times:A::Words,x,345,178,124);
     }
     add(A::Back,205,41,282,64);
-    gear(140,447,muted);
-    label("系统设置",446,23,ink,216);
-    chevron(289,447,1,muted,6);
-    add(A::Settings,205,449,278,75);
+    button(A::Focus,"专注",449,104,0x152d2f,71,68,mint);
+    button(A::Settings,"系统设置",449,146,soft,205,68,ink);
+    if(!s.custom.cards.empty()){
+      button(A::CustomDeck,"小工具",449,104,0x1a2c3d,339,68,blue);
+    }else if(hasInbox()){
+      button(A::Inbox,!praiseId.empty()?"点赞":"消息",449,104,!praiseId.empty()?0x351e37:0x23203b,339,68,!praiseId.empty()?pink:lilac);
+    }
+  }
+  void focusPage(const Study &s){
+    const auto &f=s.focus;
+    top("腕上专注",sailPoints>0?std::to_string(sailPoints)+"分":"");
+    int total=f.minutes*60;
+    float pct=total>0?float(total-f.remaining)/total:0.f;
+    ring(205,205,0,6.283f,soft,76,8);
+    if(pct>0.f)ring(205,205,0,6.283f*pct,f.finished?mint:blue,76,8);
+    char buf[16];
+    snprintf(buf,sizeof(buf),"%02d:%02d",f.remaining/60,f.remaining%60);
+    label(f.finished?"完成!":buf,192,38,f.finished?mint:white);
+    label(f.finished?"远眺护眼 20 秒":f.running?"专注学习中…":"准备专注 "+std::to_string(f.minutes)+" 分钟",240,23,f.finished?mint:ink);
+    if(!f.running&&!f.finished){
+      button(A::FocusMin,"切换时长 · "+std::to_string(f.minutes)+" 分钟",332,296,soft,205,64);
+    }else if(f.finished){
+      label("已记录专注并累加航海积分",332,23,lilac);
+    }else{
+      label("完成后可兑换益智时长",332,23,muted);
+    }
+    button(A::FocusToggle,f.finished?"再来一次":f.running?"暂停":"开始专注",422,190,accent,126,72);
+    button(A::FocusReset,"重置",422,124,soft,302,72);
+  }
+  void customStudy(const Study &s){
+    const auto &c=s.custom;
+    if(c.cards.empty()){top("我的小工具");label("在 SAIL Studio 同步作品到手表",240,23,muted);return;}
+    if(c.done){
+      top(c.title);
+      ring(205,196,0,6.29f,soft);
+      ring(205,196,0,6.29f*c.right/std::max(1,int(c.cards.size())),mint);
+      label(std::to_string(c.right)+"/"+std::to_string(c.cards.size()),178,38);
+      label("小工具完成",221,23,mint);
+      button(A::CustomDeck,"再练一遍",366,280,accent,205,72);
+      return;
+    }
+    const auto &card=c.cards[c.index];
+    top(c.title,std::to_string(c.index+1)+" / "+std::to_string(c.cards.size()),blue);
+    bar(112,c.index+1,int(c.cards.size()),blue);
+    if(!c.answered){
+      label(card.q,170,29,white,205,360);
+      for(int i=0;i<3;i++){
+        int y=261+84*i;
+        tile(205,y,352,74,28,soft);
+        disc(72,y,22,0x1d3954);
+        label(Text(1,'A'+i),y,23,blue,72);
+        label(card.option(c.order[i]),y,29,white,222,244);
+        add(static_cast<A>(int(A::ChoiceA)+i),205,y,352,74);
+      }
+    }else{
+      unsigned tone=c.correct?mint:apricot;
+      disc(205,170,33,c.correct?0x123731:0x412b1f);
+      if(c.correct)tick(205,170,tone,8);
+      else label("!",168,38,tone);
+      tile(327,170,124,52,26,s.flagged?0x14362f:0x23203b);
+      label(s.flagged?"已留平板":"留到平板",169,23,s.flagged?mint:lilac,327,114);
+      if(!s.flagged)add(A::FlagTablet,327,170,128,60);
+      label(c.correct?"答对了":"正确答案 · "+card.a,238,29,tone);
+      label(card.hint.empty()?"核对思路再试下一题":card.hint,312,23,ink,205,346);
+      button(A::Next,c.index+1>=int(c.cards.size())?"看结果":"下一题",434,280,accent,205,72);
+    }
   }
   void groupRow(A a,int y,const Text &text,unsigned c,bool on=false){
     tile(205,y,366,82,26,soft);
@@ -512,6 +612,9 @@ struct Face : Controls {
     disc(205,170,33,s.correct?0x123731:0x412b1f);
     if(s.correct)tick(205,170,c,8);
     else label("!",168,38,c);
+    tile(327,170,124,52,26,s.flagged?0x14362f:0x23203b);
+    label(s.flagged?"已留平板":"留到平板",169,23,s.flagged?mint:lilac,327,114);
+    if(!s.flagged)add(A::FlagTablet,327,170,128,60);
     label(s.correct?(s.retried?"这次答对了":"答对了"):Text("你选了  ")+s.quiz(s.selected),231,23,c);
     if(s.subject){
       label(Text(s.side(0))+" = "+s.side(1),278,38);
@@ -590,7 +693,8 @@ struct Face : Controls {
       example(s.quiz(3),253);
       label(s.hint?Text("词义 · ")+s.side(1):"读读例句，解释这个词",352,29,s.hint?mint:muted);
     }
-    button(A::Hint,s.hint?"收起提示":"看提示",434,280,accent,205,72);
+    button(A::Hint,s.hint?"收起提示":"看提示",434,174,soft,113,72);
+    button(A::TeachDone,s.taught?"已打卡":"我讲完啦",434,174,s.taught?0x14362f:accent,297,72,s.taught?mint:white);
   }
   bool blocked()const{return paired&&(!online||!lock.empty());}
   // Shared between the board and the desktop interaction tests. Actions with
@@ -605,6 +709,7 @@ struct Face : Controls {
     auto &p=s.page;
     switch(action){
       case A::Overview:p=Page::Overview;break;
+      case A::Inbox:p=Page::Inbox;break;
       case A::ReturnDial:p=Page::Dial;break;
       case A::Resume:
         if(!blocked()&&s.suspended!=Page::Home&&s.pending.empty()){
@@ -627,6 +732,8 @@ struct Face : Controls {
       case A::Back:
         if(p==Page::WakePanel){p=Page::Center;break;}
         if(p==Page::Overview){p=Page::Dial;break;}
+        if(p==Page::Inbox){p=Page::Overview;break;}
+        if(p==Page::Focus||p==Page::Custom){p=Page::Home;break;}
         if(blocked()&&p!=Page::Network&&p!=Page::Settings&&p!=Page::Reset&&p!=Page::Center){
           s.asking=false;s.leave();p=Page::Dial;
           break;
@@ -652,13 +759,26 @@ struct Face : Controls {
       case A::Quick:s.open(2,paired,seed);break;
       case A::Words:s.open(0,paired,seed);break;
       case A::Times:s.open(1,paired,seed);break;
+      case A::CustomDeck:s.flagged=false;s.custom.start(seed);p=Page::Custom;break;
+      case A::Focus:p=Page::Focus;break;
+      case A::FocusMin:s.focus.cycle();break;
+      case A::FocusToggle:s.focus.toggle();break;
+      case A::FocusReset:s.focus.reset();break;
       case A::Replace:s.open(s.requested,paired,seed);break;
       case A::Repeat:s.open(s.quick?2:s.subject,paired,seed);break;
       case A::Speak:s.heard=true;break;
       case A::Reveal:s.revealed=true;break;
       case A::Flip:p=Page::Answer;break;
-      case A::Next:s.advance(paired);break;
+      case A::Next:
+        if(p==Page::Custom){s.flagged=false;s.custom.nextCard(seed);}
+        else s.advance(paired);
+        break;
       case A::Teach:s.teach();break;
+      case A::TeachDone:s.taught=true;break;
+      case A::FlagTablet:s.flagged=true;break;
+      case A::SeenPraise:praiseId.clear();praiseFrom.clear();praiseText.clear();break;
+      case A::AckNotice:noticeId.clear();noticeTitle.clear();noticeBody.clear();break;
+      case A::DoneTask:taskId.clear();taskFrom.clear();taskTitle.clear();break;
       case A::Hint:s.hint=!s.hint;break;
       default:break;
     }
@@ -683,6 +803,9 @@ struct Face : Controls {
     }else if(!s.pending.empty()&&s.page!=Page::Answer)label("正在同步…",250,29,blue);
     else if(s.page==Page::Switch)confirm(false);
     else if(s.page==Page::Overview)overview(s);
+    else if(s.page==Page::Inbox)inbox();
+    else if(s.page==Page::Focus)focusPage(s);
+    else if(s.page==Page::Custom)customStudy(s);
     else if(s.page==Page::Home)home(s);
     else if(s.page==Page::Assistant||s.page==Page::Guide||s.page==Page::Model)assistant(s);
     else if(s.page==Page::Teach)teach(s);

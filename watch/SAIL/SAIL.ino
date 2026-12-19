@@ -24,7 +24,7 @@ WirelessUpdate updater;
 Study study;
 Face face{};
 bool dirty=true,awake=true,audioReady=false;
-uint32_t lastTap=0;
+uint32_t lastTap=0,lastFocusTick=0;
 
 uint16_t *spare=nullptr;
 int slide=0;
@@ -115,9 +115,30 @@ void activate(Action a){
   else if(a==Action::Back&&old==Page::Update)updater.stop(study,face);
   else if(a==Action::Erase)host.reset();
   else if(a==Action::Miss||a==Action::Know)host.submit(study,face,a==Action::Know);
-  else if(a>=Action::ChoiceA&&a<=Action::ChoiceC){
-    if(!study.subject&&face.quiet())study.revealed=true;
-    host.submit(study,face,int(a)-int(Action::ChoiceA));
+  else if(a==Action::FlagTablet){
+    if(study.page==Page::Custom)host.enqueue(String("{\"type\":\"flag\",\"deck\":\"custom\",\"row\":")+study.custom.index+"}");
+    else host.enqueue(String("{\"type\":\"flag\",\"deck\":\"")+(study.subject?"decimal":"earth")+"\",\"row\":"+study.row+"}");
+    face.navigate(study,a,esp_random());
+  }else if(a==Action::TeachDone){
+    host.enqueue(String("{\"type\":\"teachDone\",\"deck\":\"")+(study.subject?"decimal":"earth")+"\",\"row\":"+study.row+"}");
+    face.navigate(study,a,esp_random());
+  }else if(a==Action::AckNotice&&!face.noticeId.empty()){
+    host.enqueue(String("{\"type\":\"ackNotice\",\"id\":\"")+face.noticeId.c_str()+"\"}");
+    face.navigate(study,a,esp_random());
+  }else if(a==Action::DoneTask&&!face.taskId.empty()){
+    host.enqueue(String("{\"type\":\"done\",\"id\":\"")+face.taskId.c_str()+"\",\"done\":true}");
+    face.navigate(study,a,esp_random());
+  }else if(a==Action::SeenPraise&&!face.praiseId.empty()){
+    host.enqueue(String("{\"type\":\"seenPraise\",\"id\":\"")+face.praiseId.c_str()+"\"}");
+    face.navigate(study,a,esp_random());
+  }else if(a>=Action::ChoiceA&&a<=Action::ChoiceC){
+    if(study.page==Page::Custom){
+      study.custom.pick(int(a)-int(Action::ChoiceA));
+      host.enqueue(String("{\"type\":\"customAttempt\",\"deckVer\":\"")+study.custom.version.c_str()+"\",\"index\":"+study.custom.index+",\"ok\":"+(study.custom.correct?"true":"false")+"}");
+    }else{
+      if(!study.subject&&face.quiet())study.revealed=true;
+      host.submit(study,face,int(a)-int(Action::ChoiceA));
+    }
   }else{
     face.navigate(study,a,esp_random());
     if(a==Action::Speak)speak();
@@ -201,11 +222,22 @@ void setup(){
   lastTap=millis();
 }
 void checkWake(){
-  bool allowed=face.sound&&canListen(study,face.wakeEnabled,face.blocked(),face.playing);
-  if(listener.poll(allowed)&&!touching){
+  bool allowed=face.sound&&canVoiceCommand(study,face.wakeEnabled,face.blocked(),face.playing);
+  int cmd=listener.pollCommand(allowed);
+  if(cmd&&!touching){
     // The panel may have gone dark on a different page. Its last drawn
     // touch areas are stale, so use the current page and policy instead.
-    face.openAssistant(study);
+    if(cmd==1&&study.page==Page::Dial){
+      face.openAssistant(study);
+    }else if(cmd==2&&(study.page==Page::Result||(study.page==Page::Custom&&study.custom.answered))){
+      activate(Action::Next);
+    }else if(cmd==3&&study.page==Page::Question&&!study.subject&&!face.quiet()){
+      activate(Action::Speak);
+    }else if(cmd==4&&study.page==Page::Question){
+      activate(Action::Help);
+    }else if(cmd==5&&(study.page==Page::Result||(study.page==Page::Custom&&study.custom.answered))){
+      activate(Action::FlagTablet);
+    }
     lastTap=millis();dirty=true;
     if(!awake){
       paint();display.setBrightness(face.prefs.brightness());awake=true;
@@ -220,7 +252,18 @@ void loop(){
   if(study.page==Page::Update){
     dirty|=updater.tick(study,face,paint);lastTap=millis();
   }else{
-    if(awake&&millis()-lastTap>=60000){
+    if(study.focus.running&&millis()-lastFocusTick>=1000){
+      lastFocusTick=millis();
+      if(study.focus.tickSecond()){
+        dirty=true;
+        if(study.focus.finished&&!study.focus.reported){
+          study.focus.reported=true;
+          host.enqueue(String("{\"type\":\"focus\",\"minutes\":")+study.focus.minutes+"}");
+          if(!awake){paint();display.setBrightness(face.prefs.brightness());awake=true;lastTap=millis();}
+        }
+      }
+    }else if(!study.focus.running){lastFocusTick=millis();}
+    if(awake&&!study.focus.running&&millis()-lastTap>=60000){
       display.setBrightness(0);awake=false;
       if(study.pending.empty()){
         study.asking=false;

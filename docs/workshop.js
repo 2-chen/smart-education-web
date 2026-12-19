@@ -8,6 +8,7 @@ import {entries} from './mistake-book.js?v=school2'
 import {mountStage} from './stage.js?v=guard1'
 import {validateProject,revise} from './program.js'
 import {ideas,localEdit} from './inspiration.js'
+import {extractWatchDeck} from './watch-deck.js'
 
 const last=work=>work.history.at(-1).project
 const chip=(action,text,cls='soft')=>`<button type="button" class="${cls}" data-make="${action}">${text}</button>`
@@ -26,7 +27,7 @@ export function sharedWorks(state,p){
  const statuses={pending:'等待老师审核',reported:'暂时隐藏，等待复核',returned:'请修改后再提交'}
  return !rows.length&&!own.length?'':`<section class="projectList"><h2>创作室 · 共创作品</h2><div>${rows.join('')}${own.map(w=>'<div class="sharedTile">'+tile(w.project,'project:'+w.work)+'<small>'+esc(statuses[w.status]||'请重新送审')+(w.status==='returned'?' · '+esc(reasons[w.reason]||reasons.other):'')+'</small>'+btn('withdrawArt:'+w.id,'撤回','text')+'</div>').join('')}</div></section>`
 }
-export function makeStudio({person,state,save,speak,silence,toast,online,hold,submitShared}){
+export function makeStudio({person,state,save,speak,silence,toast,online,hold,submitShared,pushWatch}){
  let s=empty(),detach,holder,pending,serial=0
  function cleanup(){
   serial++
@@ -51,14 +52,14 @@ export function makeStudio({person,state,save,speak,silence,toast,online,hold,su
  }
  function editLesson(a){
   clear()
-  const rows=pool(a,person()).slice(0,5)
+  const rows=a.customRows||pool(a,person()).slice(0,5)
   const safe=v=>String(v).replace(/[|<>\r\n]/g,' ').slice(0,75)
   const lines=['page|main|练一练','hero|📖|'+safe(a.name)+'|把这组练习变成自己的应用。',...rows.map(r=>'ask|'+safe(r[0])+'|'+safe(r[1])+'|'+safe(r[2]||'换个思路，再试试。'))]
   try{
    const project=validateProject({title:a.name.slice(0,42),theme:'berry',icon:'📖',lines})
    if(projectRisk(project))return hold(projectRisk(project))
    s.project=project
-   s.private=!decks[a.deck]
+   s.private=!a.customRows&&!decks[a.deck]
    s.chat=[assistant('我把这组资料做成了副本。想把它改成什么？原来的练习会保留。')]
    s.choices=['改成闯关故事','加一个记录框','给每道题加上场景']
   }catch{toast('请在创作室里重新描述想做的应用。')}
@@ -151,7 +152,7 @@ export function makeStudio({person,state,save,speak,silence,toast,online,hold,su
    <small>${machine?'创作描述和当前作品会发送给 OpenAI，请勿填写个人信息。':'本地支持打开范例、改名、换色、加笔记和计时。'}${s.material?' 个人练习只在预览时附加。':''}</small></form>
    </section>
    <section class="makerPreview">
-    <div class="previewBar"><b>${esc(project?.title||'实时预览')}</b><div>${project?(canCode(p)?chip('source','代码','text'):'')+chip('copy','存为副本','text'):''}</div></div>
+    <div class="previewBar"><b>${esc(project?.title||'实时预览')}</b><div>${project?(canCode(p)?chip('source','代码','text'):'')+chip('pushWatch',icon('watch',15)+'同步到手表','soft')+chip('copy','存为副本','text'):''}</div></div>
     ${project?`<div class="deviceTabs">${Object.entries(output).map(([key,label])=>chip('mode:'+key,label,s.mode===key?'soft':'text')).join('')}${chip('stop','停止朗读','text')}</div>
      <div class="stage ${s.mode}"><div class="runBox"></div></div><small>${s.work?(submitShared?'草稿仅在当前页面保留 · ':'已保存在本机 · ')+s.work.history.length+' 个版本':'作品预览 · 保存后计入学习记录'}</small>`:
      `<div class="inspiration"><span>${icon('wand-sparkles',32)}</span><h2>从一个想法开始</h2><p>写下自己的点子，或拆开一个作品，看看它是怎么做的。</p><div>${ideas.map((item,i)=>chip('example:'+i,'<span>'+esc(item.icon)+'</span>'+esc(item.title),'sampleIdea '+item.theme)).join('')}</div></div>`}
@@ -246,6 +247,16 @@ export function makeStudio({person,state,save,speak,silence,toast,online,hold,su
    const project=s.project,isPrivate=s.private||s.work?.private
    s=empty();s.private=isPrivate;commit({...project,title:project.title.slice(0,36)+' 副本'},'保存副本')
    s.chat=[assistant('副本已保存。你可以继续改动。')];s.choices=samples
+  }
+  if(cmd==='pushWatch'){
+   if(!s.project)return
+   const deck=extractWatchDeck(s.project)
+   if(!deck)return toast('当前作品还没有可练习的问答卡片（ask），先添加几道问答再同步到手表。')
+   if(pushWatch){
+    try{const msg=await pushWatch(deck);toast(msg||'已同步《'+deck.title+'》到手表！')}
+    catch(err){toast(err.message)}
+   }
+   return
   }
   if(cmd==='history')return dialog('最近 12 个版本',s.work?(online()&&!s.private&&!s.work?.private?'<p>恢复的版本将发给 OpenAI 检查。</p>':'')+s.work.history.map((v,i)=>projectRisk(v.project)?'':chip('restore:'+i,esc('V'+(i+1)+' · '+v.project.title+' · '+v.label),'person')).reverse().join('')+chip('delete','删除作品','danger'):'<p>先保存一个副本。</p>')
   if(cmd==='restore'){

@@ -3,3 +3,5 @@ node_modules/
 .env*
 AGENTS.md
 *.local
+.sail-demo-state.json
+.sail-demo-state.json.tmp

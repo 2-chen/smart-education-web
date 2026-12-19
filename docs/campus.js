@@ -11,6 +11,25 @@ export const bulletin=[
  ['课间护眼提醒','课间请放下屏幕，到窗边看看远处，活动身体。'],
  ['创作分享会','选一个自己的作品，准备讲一讲你想解决什么问题、怎样实现它。']
 ]
+export const praiseChoices=['讲得真清楚！','为你点赞！','认真思考的样子很棒！','继续保持这份好奇心！']
+export function addPraise(p,role,choice,teachId){
+ if(!['parent','teacher'].includes(role)||!Number.isInteger(choice)||!praiseChoices[choice])throw Error('请选择有效的鼓励短语。')
+ p.praises??=[]
+ p.praises.unshift({id:unique(),from:role,text:praiseChoices[choice],day:today(),at:Date.now(),seen:false})
+ p.praises=p.praises.slice(0,20)
+ if(teachId){
+  const item=p.teachLogs?.find(x=>x.id===teachId)
+  if(item)item.praised=true
+ }
+ return '鼓励已送到孩子的手表和学习端。'
+}
+export function studentAckNotice(state,p,id){
+ const note=schoolNotices(state).find(x=>x.id===id)
+ if(!note)throw Error('通知已撤回。')
+ p.ack??=[]
+ if(!p.ack.includes(note.id)){p.ack=[note.id,...p.ack].slice(0,30);note.receipts++}
+ return '通知回执已确认。'
+}
 export const defaultLimits={screen:45,sound:60,bed:'',wake:'',games:true,create:true}
 export const limits=p=>({...defaultLimits,...p.family})
 export const usage=p=>p.usage?.day===today()?p.usage:{day:today(),screen:0,sound:0}
@@ -75,10 +94,9 @@ export function updateFamily(state,p,a){
   if(![a.screen,a.sound].every(x=>[5,10,15,20,30,45,60,90,120].includes(+x)))throw Error('请选择可用的时长。')
   p.family={...current,screen:+a.screen,sound:+a.sound,create:a.create===true,games:a.games===true,bed:a.bed||'',wake:a.wake||''}
  }else if(a.type==='ack'){
-  const note=schoolNotices(state).find(x=>x.id===a.id)
-  if(!note)throw Error('通知已撤回。')
-  p.ack??=[]
-  if(!p.ack.includes(note.id)){p.ack=[note.id,...p.ack].slice(0,30);note.receipts++}
+  studentAckNotice(state,p,a.id)
+ }else if(a.type==='praise'){
+  return addPraise(p,'parent',Number(a.choice),a.teachId)
  }else if(['rolePlan','roleFeedback'].includes(a.type)){
   return roleAction(p,'parent',a.type,{group:a.group,choice:a.choice})
  }else throw Error('请检查家庭设置。')

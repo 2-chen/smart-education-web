@@ -6,7 +6,7 @@
 // A provisioning frame arrives over native USB only. Never echo credentials.
 class WatchNetwork {
   Preferences prefs;
-  String ssid,pass,origin,ticket,token,line;
+  String ssid,pass,origin,ticket,token,line,opId,opJson;
   uint32_t started=0,lastPoll=0;
   bool waiting=false,expired=false;
   using Json=std::unique_ptr<cJSON,decltype(&cJSON_Delete)>;
@@ -130,6 +130,7 @@ class WatchNetwork {
     String body="{\"watch\":1,\"active\":";
     body+=(awake&&s.practicing()&&face.online&&face.lock.empty())?"true":"false";
     body+=",\"dial\":1";
+    if(!s.custom.wanted.empty()&&s.custom.wanted!=s.custom.version&&face.lock.empty())body+=",\"wantDeck\":1";
     if(s.asking&&s.page==Page::Model&&face.model&&face.lock.empty()){
       Card q=s.recommendation[0];
       body+=String(",\"ask\":[")+q.subject+","+q.row+","+s.topic+"]";
@@ -144,9 +145,11 @@ class WatchNetwork {
       body+=s.subject?"\"deck\":\"decimal\",\"mode\":\"times\"":
            s.listen()?"\"deck\":\"earth\",\"mode\":\"listen\"":"\"deck\":\"earth\",\"mode\":\"meaning\"";
       body+=String(",\"row\":")+s.row+",\"ok\":"+(s.correct?"true":"false")+"}";
+    }else if(opId.length()&&opJson.length()){
+      body+=String(",\"version\":\"")+deckVersion+"\",\"id\":\""+opId+"\",\"action\":"+opJson;
     }
     int status=http.POST(body+"}");
-    if(status!=200||http.getSize()>2048){http.end();return status==200?400:status;}
+    if(status!=200||http.getSize()>6144){http.end();return status==200?400:status;}
     String reply=http.getString();
     http.end();
     Json root(cJSON_Parse(reply.c_str()),cJSON_Delete);
@@ -193,6 +196,8 @@ class WatchNetwork {
         else if(s.networkParent==Page::Answer)s.networkParent=Page::Question;
       }
       else return 400;
+    }else if(opId.length()){
+      if(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(obj,"accepted"))||!lock.empty()){opId="";opJson="";}
     }
     auto date=cJSON_GetObjectItemCaseSensitive(obj,"date");
     if(cJSON_IsNumber(date))syncClock(face,{date->valueint,now->valueint});
@@ -208,6 +213,46 @@ class WatchNetwork {
       s.journal.done=v[0];face.goal=v[1];
       for(int i=0;i<2;i++)s.journal.coach.evidence[i]=v[i+2];
     }
+    auto parseTriple=[](cJSON *arr,std::string &a,std::string &b,std::string &c){
+      a.clear();b.clear();c.clear();
+      if(!cJSON_IsArray(arr)||cJSON_GetArraySize(arr)<3)return;
+      auto s0=cJSON_GetStringValue(cJSON_GetArrayItem(arr,0));
+      auto s1=cJSON_GetStringValue(cJSON_GetArrayItem(arr,1));
+      auto s2=cJSON_GetStringValue(cJSON_GetArrayItem(arr,2));
+      if(s0&&s1&&s2){a=s0;b=s1;c=s2;}
+    };
+    parseTriple(cJSON_GetObjectItemCaseSensitive(obj,"notice"),face.noticeId,face.noticeTitle,face.noticeBody);
+    parseTriple(cJSON_GetObjectItemCaseSensitive(obj,"task"),face.taskId,face.taskFrom,face.taskTitle);
+    parseTriple(cJSON_GetObjectItemCaseSensitive(obj,"praise"),face.praiseId,face.praiseFrom,face.praiseText);
+    auto cver=field(obj,"cver");
+    if(*cver){
+      s.custom.wanted=cver;
+      if(s.custom.title.empty())s.custom.title=field(obj,"ctitle");
+    }else{
+      s.custom.wanted.clear();
+    }
+    auto cdeck=cJSON_GetObjectItemCaseSensitive(obj,"cdeck");
+    if(cJSON_IsObject(cdeck)){
+      auto v=field(cdeck,"v"),t=field(cdeck,"t");
+      auto arr=cJSON_GetObjectItemCaseSensitive(cdeck,"cards");
+      if(*v&&*t&&cJSON_IsArray(arr)){
+        std::vector<CustomCard> nextCards;
+        int n=std::min(16,cJSON_GetArraySize(arr));
+        for(int i=0;i<n;i++){
+          auto row=cJSON_GetArrayItem(arr,i);
+          if(!cJSON_IsArray(row)||cJSON_GetArraySize(row)<4)continue;
+          auto g=[&](int k){auto x=cJSON_GetStringValue(cJSON_GetArrayItem(row,k));return x?std::string(x):std::string();};
+          nextCards.push_back({g(0),g(1),g(2),g(3),cJSON_GetArraySize(row)>4?g(4):""});
+        }
+        if(!nextCards.empty()){
+          s.custom.version=v;s.custom.title=t;s.custom.cards=std::move(nextCards);s.custom.wanted=v;
+        }
+      }
+    }
+    auto flags=cJSON_GetObjectItemCaseSensitive(obj,"flags");
+    face.flagCount=cJSON_IsNumber(flags)?flags->valueint:0;
+    auto pts=cJSON_GetObjectItemCaseSensitive(obj,"pts");
+    face.sailPoints=cJSON_IsNumber(pts)?pts->valueint:0;
     face.model=cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(obj,"model"));
     if(s.asking){
       std::string answer=field(obj,"reply");
@@ -245,6 +290,13 @@ public:
     prefs.clear();prefs.end();
     WiFi.disconnect(true,true);delay(100);ESP.restart();
   }
+  void enqueue(const String &json){
+    if(!token.length())return;
+    char id[17]={};
+    snprintf(id,sizeof(id),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
+    opId=id;opJson=json;
+    lastPoll=millis()-2500;
+  }
   void submit(Study &s,Face &face,int choice){
     char id[17]={};
     if(face.paired)snprintf(id,sizeof(id),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
@@ -258,6 +310,7 @@ public:
   }
   bool tick(Study &s,Face &face,bool awake){
     auto oldStatus=face.status,oldIP=face.ip,oldLock=face.lock,oldTime=face.time;
+    auto oldNotice=face.noticeId,oldTask=face.taskId,oldPraise=face.praiseId;
     bool changed=false,available=s.available,charging=face.charging,model=face.model,asking=s.asking;
     int battery=face.battery,goal=face.goal,date=face.calendar.date;
     unsigned done=s.journal.done;
@@ -293,6 +346,7 @@ public:
     instruments(s,face);
     changed|=face.battery!=battery||face.charging!=charging||s.asking!=asking||model!=face.model||
              face.goal!=goal||date!=face.calendar.date||done!=s.journal.done;
-    return changed||available!=s.available||oldStatus!=face.status||oldIP!=face.ip||oldLock!=face.lock||oldTime!=face.time;
+    return changed||available!=s.available||oldStatus!=face.status||oldIP!=face.ip||oldLock!=face.lock||oldTime!=face.time||
+           oldNotice!=face.noticeId||oldTask!=face.taskId||oldPraise!=face.praiseId;
   }
 };

@@ -5,7 +5,8 @@
 enum class Action {
   None,Back,Quick,Words,Times,Settings,Network,Silent,Motion,Brightness,
   Update,Clear,Erase,Replace,Speak,Reveal,ChoiceA,ChoiceB,ChoiceC,Flip,
-  Miss,Know,Next,Teach,Hint,Repeat,Learn,Center,AI,Guide,Guided,Step,Ask,Example,Help,WakePanel,ToggleWake,Overview,Resume,ReturnDial
+  Miss,Know,Next,Teach,Hint,Repeat,Learn,Center,AI,Guide,Guided,Step,Ask,Example,Help,WakePanel,ToggleWake,Overview,Resume,ReturnDial,
+  Inbox,AckNotice,DoneTask,SeenPraise,FlagTablet,TeachDone,Focus,FocusMin,FocusToggle,FocusReset,CustomDeck
 };
 
 struct PreferencesUI {
@@ -123,6 +124,13 @@ struct Calendar{
 enum class MicState {Off,Starting,Listening,Failed};
 inline bool canListen(const Study &s,bool optedIn,bool blocked,bool playing){
   return optedIn&&!blocked&&!playing&&s.page==Page::Dial&&s.pending.empty();
+}
+inline bool canVoiceCommand(const Study &s,bool optedIn,bool blocked,bool playing){
+  if(!optedIn||blocked||playing||!s.pending.empty())return false;
+  return s.page==Page::Dial||s.page==Page::Question||s.page==Page::Result||s.page==Page::Custom;
+}
+inline int voiceCommand(int id,float score){
+  return id>=1&&id<=5&&score>=0.90f&&score<=1.f?id:0;
 }
 inline bool wakeMatch(int id,float score){
   return id==1&&score>=0.90f&&score<=1.f;

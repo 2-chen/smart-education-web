@@ -41,7 +41,7 @@ section{align-items:stretch;gap:22px}section .panel{flex:1;min-width:290px}.line
  <p role="status" id="usbStatus"></p>
 </div>
 
-<div class="panel"><div class="top"><h2>已配对设备</h2><button class="text" id="clear">全部断开</button></div><div id="roster"></div><small id="status" role="status"></small></div></main>
+<div class="panel"><div class="top"><h2>已配对设备</h2><div class="inline"><button class="text" id="resetData">重置演示数据</button><button class="text" id="clear">全部断开</button></div></div><div id="roster"></div><small id="persistInfo"></small><small id="status" role="status"></small></div></main>
 <script type="module">
 import {deviceNames,classNames} from './campus.js'
 const $=id=>document.getElementById(id),f=$('settings'),e=f.elements
@@ -80,6 +80,7 @@ async function load(op){
   const first=!data
   data=await request(op)
   $('model').textContent=data.model?'关闭电脑 AI 讲解':'开启电脑 AI 讲解'
+  $('persistInfo').textContent=data.persistent?'本地持久化已开启：学情、错题标疑、手表小工具与积分会自动保存，重启不丢失。':''
   if(first){students();controls()}
   if(first||op){
    $('address').replaceChildren(...data.interfaces.map(ip=>new Option(ip)))
@@ -95,6 +96,7 @@ e.group.onchange=students;e.role.onchange=e.device.onchange=controls
 f.onchange=()=>{$('pair').textContent='生成新的配对码即可加入。'}
 $('switch').onclick=async()=>{if(data.ip&&!confirm('关闭后会断开当前所有设备。确定继续吗？'))return;await load({op:'network',address:data.ip?'':$('address').value});$('pair').textContent='请生成新的配对码。'}
 $('clear').onclick=()=>{if(confirm('断开全部设备并废止未使用的配对码？')){load({op:'clear'});$('pair').textContent='配对码已清除。'}}
+$('resetData').onclick=()=>{if(confirm('重置演示班全部学情、标疑、小工具与积分记录？已连接设备会保留。')){load({op:'resetData'});$('status').textContent='演示班数据已重置。'}}
 f.onsubmit=async ev=>{
  ev.preventDefault()
  try{
