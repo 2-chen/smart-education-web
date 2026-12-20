@@ -1,5 +1,6 @@
 import {decks,types,makeApp,today,decimalMethod,blankSentence} from './model.js?v=school2'
 import {btn,icon,esc,select,empty,download} from './ui.js'
+import {diagnoseMagnitude} from './number-sense.js'
 
 const groupID=s=>Array.from(s).map(c=>c.codePointAt(0).toString(16)).join('-')
 const stages=['待订正','待巩固','已掌握']
@@ -24,11 +25,13 @@ export function diagnosis(x){
  const answer=x.response?.trim().normalize('NFKC')
  if(!answer)return ''
  if(x.type==='math'&&x.deck==='decimal'&&/^\d*\.?\d+$/.test(answer)){
+  const sense=diagnoseMagnitude(x.row[0],x.row[1],answer)
   const ratio=Number(answer)/Number(x.row[1])
   for(const factor of [10,100,1000]){
    if(Math.abs(ratio-factor)<1e-7||Math.abs(ratio-1/factor)<1e-7)
-    return '小数点检查：当时的答案是正确结果的'+(ratio>1?factor+' 倍':' 1/'+factor)+'。请核对小数点移动了几位。'
+    return '小数点检查：当时的答案是正确结果的'+(ratio>1?factor+' 倍':' 1/'+factor)+'。请核对小数点移动了几位。'+(sense?' '+sense:'')
   }
+  if(sense)return sense
  }
  if(x.type==='words'&&['spell','cloze','dict'].includes(x.mode)){
   const word=x.row[0].toLowerCase(),reply=answer.toLowerCase()

@@ -28,7 +28,7 @@ section{align-items:stretch;gap:22px}section .panel{flex:1;min-width:290px}.line
 <label>班级<select name="group"><option value="c3">五年级三班</option><option value="c2">五年级二班</option></select></label>
 <label>绑定学生<select name="index"></select></label>
 <label>设备<select name="device"><option value="tablet">学习平板</option><option value="watch">学习手表</option><option value="audio">学习耳机</option><option value="bear">玩偶音响</option></select></label>
-<button class="primary">生成一次性配对码</button></form>
+<button class="primary">生成一次性配对码</button><button type="button" class="soft" id="demoPack" style="margin-top:10px">一键生成五端联动演练包（路演推荐）</button></form>
 <div class="panel" id="pair"><div><img src="art/bear.svg" alt=""><p>每台设备单独生成一个配对码。<br>同一孩子的四种设备共享进度。</p></div></div></section>
 <div id="usb" class="panel" hidden>
  <h2>连接微雪手表</h2>
@@ -67,7 +67,10 @@ function roster(){
   const el=document.createElement('div');el.className='line'
   const who=['parent','student'].includes(row.role)?' · '+data.groups[row.group][row.index]:''
   const title=(row.role==='school'?'':classNames[row.group]+who+' · ')+(row.role==='student'?deviceNames[row.device]:roles[row.role])
-  el.textContent=title+(row.online?'　在线':'　离线')
+  const tel=row.telemetry
+  const bat=tel&&tel.battery>=0?(' · '+(tel.battery<=15&&!tel.charging?'低电量 ':'电量 ')+tel.battery+'%'+(tel.charging?' 充电中':'')):''
+  const q=tel&&tel.queued>0?(' · 离线待传 '+tel.queued+' 条'):''
+  el.textContent=title+(row.online?'　在线':'　离线')+bat+q
   const button=document.createElement('button');button.className='soft';button.textContent='断开'
   button.onclick=()=>load({op:'revoke',id:row.id})
   el.append(button);$('roster').append(el)
@@ -97,6 +100,19 @@ f.onchange=()=>{$('pair').textContent='生成新的配对码即可加入。'}
 $('switch').onclick=async()=>{if(data.ip&&!confirm('关闭后会断开当前所有设备。确定继续吗？'))return;await load({op:'network',address:data.ip?'':$('address').value});$('pair').textContent='请生成新的配对码。'}
 $('clear').onclick=()=>{if(confirm('断开全部设备并废止未使用的配对码？')){load({op:'clear'});$('pair').textContent='配对码已清除。'}}
 $('resetData').onclick=()=>{if(confirm('重置演示班全部学情、标疑、小工具与积分记录？已连接设备会保留。')){load({op:'resetData'});$('status').textContent='演示班数据已重置。'}}
+$('demoPack').onclick=async()=>{
+ try{
+  const {pack}=await request({op:'demoPack',group:e.group.value,index:+e.index.value})
+  $('pair').replaceChildren()
+  const box=document.createElement('div')
+  box.innerHTML='<b>五端联动演练包（各限打开一次）</b><small style="display:block;margin:6px 0 10px">点击即可在浏览器新标签页拉起完整四端+手表实时闭环</small>'
+  for(const item of pack){
+   const a=document.createElement('a');a.className='soft';a.target='_blank';a.rel='noopener';a.href=item.address;a.textContent='打开 '+item.label
+   box.append(a)
+  }
+  $('pair').append(box)
+ }catch(err){$('pair').textContent=err.message}
+}
 f.onsubmit=async ev=>{
  ev.preventDefault()
  try{

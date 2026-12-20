@@ -157,7 +157,8 @@ struct Face : Controls {
   Text praiseId,praiseFrom,praiseText;
   bool hasInbox()const{return !praiseId.empty()||!noticeId.empty()||!taskId.empty();}
   bool portableOffline()const{
-    return paired&&!online&&offlineReady&&lock.empty()&&!policy.inBedtime(calendar.valid()?calendar.seconds:-1)&&!policy.quotaExhausted();
+    int sec=calendar.valid()?calendar.seconds:-1;
+    return paired&&!online&&offlineReady&&lock.empty()&&!policy.inBedtime(sec)&&!policy.inClassTime(sec)&&!policy.quotaExhausted();
   }
   void orbAt(int y,bool small){
     int w=small?82:196;
@@ -336,18 +337,19 @@ struct Face : Controls {
     tile(205,466,92,6,3,muted);
   }
   void wakePanel(){
-    top("语音唤醒");
-    orbAt(151,true);
-    label("小帆同学",223,38);
+    top("语音与唤醒");
+    orbAt(136,true);
+    label("小帆同学",198,38);
     if(!sound||mic==MicState::Failed){
-      label("麦克风或模型未就绪",287,23,apricot);
-      label("请重启或检查固件",325,23,muted);
+      label("麦克风或模型未就绪",248,23,apricot);
+      label("请重启或检查固件",280,23,muted);
     }else{
-      label("唤醒：小帆同学 · 练题支持离线指令",285,23,ink,205,360);
-      label("下一题 / 再听一遍 / 给个提示 / 留到平板",323,23,muted,205,360);
+      label("唤醒：小帆同学 · 练题支持离线指令",248,23,ink,205,360);
+      label("下一题 / 再听一遍 / 给个提示 / 留到平板",280,23,muted,205,360);
     }
+    button(A::RaiseWake,prefs.raiseWake?"抬腕亮屏 · 开启":"抬腕亮屏 · 关闭",338,298,prefs.raiseWake?0x14362f:soft,205,54,prefs.raiseWake?mint:ink);
     if(sound||wakeEnabled)
-      button(A::ToggleWake,wakeEnabled?"关闭语音唤醒":"开启语音唤醒",411,298,wakeEnabled?soft:accent);
+      button(A::ToggleWake,wakeEnabled?"关闭语音唤醒":"开启语音唤醒",416,298,wakeEnabled?soft:accent,205,66);
   }
   void assistant(const Study &s){
     bool resume=s.suspended!=Page::Home;
@@ -779,6 +781,7 @@ struct Face : Controls {
       case A::Silent:prefs.silent=!prefs.silent;break;
       case A::Brightness:prefs.light=(prefs.light+1)%3;break;
       case A::Motion:prefs.reduced=!prefs.reduced;break;
+      case A::RaiseWake:prefs.raiseWake=!prefs.raiseWake;break;
       case A::Quick:s.open(2,paired,seed);break;
       case A::Words:s.open(0,paired,seed);break;
       case A::Times:s.open(1,paired,seed);break;

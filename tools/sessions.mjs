@@ -1,6 +1,6 @@
 import {randomBytes} from 'node:crypto'
 import {demoClass,secondClass} from '../docs/classdemo.js'
-import {deviceNames,roomId,classSummary,updateFamily,updateSchool,accountTime,effective,blocked,typeOfDevice,addPraise,studentAckNotice} from '../docs/campus.js'
+import {deviceNames,roomId,classSummary,updateFamily,updateSchool,accountTime,effective,blocked,typeOfDevice,addPraise,studentAckNotice,activeClassLesson,applyScheduleInput,setPact,checkPactProgress,requestExtraTime} from '../docs/campus.js'
 import {today,types,pool,record} from '../docs/model.js?v=school2'
 import {entries,report} from '../docs/mistake-book.js?v=studio1'
 import {roleAction} from '../docs/roles.js?v=campus1'
@@ -73,7 +73,8 @@ export function createNetwork(clock=Date.now,options={}){
    if(c.role!=='student'||!c.active)continue
    const room=rooms[c.group],p=room.people[c.index],scope=typeOfDevice(c.device)
    const key=c.group+c.index+scope
-   if(charged.has(key)||blocked(room,p,c.device,new Date(now))||room.classTry?.until>now&&(room.classTry.mode==='closed'||c.device!=='tablet'))continue
+   const lesson=activeClassLesson(room,p,now)
+   if(charged.has(key)||blocked(room,p,c.device,new Date(now))||lesson&&(lesson.mode==='closed'||c.device!=='tablet'))continue
    charged.add(key);accountTime(p,scope,Math.min(3,seconds))
    if(p.usage[scope]%10===0||blocked(room,p,c.device,new Date(now)))rev++
   }
@@ -86,7 +87,7 @@ export function createNetwork(clock=Date.now,options={}){
   const {role,group,index}=c,room=rooms[group],p=room.people[index]
   if(role==='school')return {campus,classes:Object.entries(rooms).map(([id,r])=>classSummary(id,r,devices(id)))}
   const scoped={campus:{policy:campus.policy,paused:{[group]:campus.paused?.[group]},news:campus.news.filter(n=>n.to==='all'||n.to===group).map(({id,to,topic,day})=>({id,to,topic,day}))},
-   classId:group,classTry:room.classTry||null,devices:devices(group,role==='teacher'?undefined:index)}
+   classId:group,schedule:room.schedule||null,tempBreakUntil:room.tempBreakUntil||0,classTry:activeClassLesson(room,p,clock()),devices:devices(group,role==='teacher'?undefined:index)}
   const people=(role==='teacher'?room.people:[p]).map(({sent,works,...student})=>student)
   if(role==='parent')return {...scoped,people,artworks:room.artworks.filter(w=>w.author===p.author).map(({project,status})=>({title:project.title,status}))}
   if(role==='teacher')return {...scoped,people,artworks:room.artworks,protection:room.protection||{}}
@@ -103,8 +104,21 @@ export function createNetwork(clock=Date.now,options={}){
    if(a.type==='class'){
     check(['closed','english','math','dict','create','end'].includes(a.mode))
     if(a.mode==='create')check(campus.policy?.create!==false)
-    room.classTry=a.mode==='end'?null:{subject:'同步课堂',mode:a.mode,until:clock()+600000,revision:clock()}
+    if(a.mode==='end'){
+     const schedLesson=activeClassLesson({...room,classTry:null},room.people[0],clock())
+     room.classTry=null
+     if(schedLesson)room.tempBreakUntil=schedLesson.until
+    }else{
+     room.tempBreakUntil=0
+     room.classTry={subject:'同步课堂',mode:a.mode,until:clock()+600000,revision:clock()}
+    }
     return
+   }
+   if(a.type==='tcSchedule'){
+    if(!a.text&&!a.rows){delete room.schedule;room.tempBreakUntil=0;return '已清除班级自动课表。'}
+    room.schedule=applyScheduleInput(a.text||a,new Date(clock()))
+    room.tempBreakUntil=0
+    return '班级课表已下发（共 '+room.schedule.rows.length+' 节课），上课自动锁表、下课自动恢复。'
    }
    if(a.type==='review'){
     const w=room.artworks.find(w=>w.id===a.id)
@@ -120,7 +134,12 @@ export function createNetwork(clock=Date.now,options={}){
      check(raw)
     }
     const deck=validateWatchDeck(raw,inspect)
-    for(const student of room.people)student.watchDeck={...deck,fromTeacher:true,updatedAt:clock()}
+    for(const student of room.people){
+     if(student.watchDeck?.version&&student.watchDeck.version!==deck.version){
+      student.watchDeckHistory=[student.watchDeck,...(student.watchDeckHistory||[]).filter(d=>d.version!==student.watchDeck.version)].slice(0,3)
+     }
+     student.watchDeck={...deck,fromTeacher:true,updatedAt:clock()}
+    }
     return '已将《'+deck.title+'》（'+deck.cards.length+' 张卡）同步到全班 '+room.people.length+' 位同学的手表。'
    }
    const kid=room.people.find(x=>x.playCode===a.code)
@@ -152,8 +171,18 @@ export function createNetwork(clock=Date.now,options={}){
   if(a.type==='hold'){
    check(Object.hasOwn(categories,a.category));event(room,a.category);return
   }
-  check(!blocked(room,p,device,new Date(clock())))
-  const mode=room.classTry?.mode
+  const blockReason=blocked(room,p,device,new Date(clock()))
+  if(a.type==='requestTime'){
+   check(!blockReason||blockReason==='今天的屏幕时间已用完')
+   return requestExtraTime(p,Number(a.choice))
+  }
+  check(!blockReason)
+  if(a.type==='setPact'){
+   const msg=setPact(p,Number(a.choice))
+   checkPactProgress(p,awardPoints)
+   return msg
+  }
+  const mode=activeClassLesson(room,p,clock())?.mode
   check(mode!=='closed'&&(!mode||device==='tablet'))
   if(a.type==='submit'){
    check((!mode||mode==='create')&&effective(room,p).create&&typeof a.work==='string'&&/^[a-f0-9]{16}$/.test(a.work)&&room.artworks.length<100)
@@ -169,7 +198,7 @@ export function createNetwork(clock=Date.now,options={}){
    const conf=Number.isInteger(a.conf)&&a.conf>=0&&a.conf<=2?a.conf:(a.ok?(a.hint?1:2):0)
    if(a.ok)check(conf>=1);else check(conf===0)
    record(p,app,row,a.ok,a.self?'self':a.mode,false,{subject:base.type,device,usedHint:!!a.hint,conf,at:clock(),partial:!!a.partial,completedOK:a.ok&&a.completedOK!==false,activity:a.mode})
-   if(!a.partial)touchStreak(p)
+   if(!a.partial){touchStreak(p);checkPactProgress(p,awardPoints)}
    if(a.ok&&!a.partial)awardPoints(p,2)
    p.logs=p.logs.slice(-800)
    return
@@ -191,7 +220,7 @@ export function createNetwork(clock=Date.now,options={}){
   if(a.type==='focus'){
    check([5,10,15].includes(a.minutes))
    p.focus=[...p.focus||[],{day:today(),minutes:a.minutes,device}].slice(-120)
-   touchStreak(p)
+   touchStreak(p);checkPactProgress(p,awardPoints)
    const gained=awardPoints(p,a.minutes*2)
    return gained?'专注完成！获得 '+gained+' 航海积分，记得远眺护眼。':'专注完成，记得远眺护眼。'
   }
@@ -242,7 +271,7 @@ export function createNetwork(clock=Date.now,options={}){
    p.teachLogs??=[]
    p.teachLogs.unshift({id:unique(),deck:a.deck,label,day:today(),at:clock(),praised:false})
    p.teachLogs=p.teachLogs.slice(0,30)
-   touchStreak(p)
+   touchStreak(p);checkPactProgress(p,awardPoints)
    const gained=awardPoints(p,10)
    return gained?'已记录亲子讲解（+'+gained+' 航海积分），家人可在家长端点赞鼓励。':'已记录亲子讲解，家人可以在家长端点赞鼓励。'
   }
@@ -255,14 +284,18 @@ export function createNetwork(clock=Date.now,options={}){
   if(a.type==='pushWatchDeck'){
    check(effective(room,p).create)
    const deck=validateWatchDeck(a,inspect)
+   if(p.watchDeck?.version&&p.watchDeck.version!==deck.version){
+    p.watchDeckHistory=[p.watchDeck,...(p.watchDeckHistory||[]).filter(d=>d.version!==p.watchDeck.version)].slice(0,3)
+   }
    p.watchDeck={...deck,updatedAt:clock()}
    return '已同步《'+deck.title+'》（'+deck.cards.length+' 张卡）到手表。'
   }
   if(a.type==='customAttempt'){
-   check(p.watchDeck&&a.deckVer===p.watchDeck.version&&Number.isInteger(a.index)&&a.index>=0&&a.index<p.watchDeck.cards.length&&typeof a.ok==='boolean')
-   const card=p.watchDeck.cards[a.index]
-   p.logs.push({id:'watch-custom',deck:'custom',name:p.watchDeck.title,day:today(),row:[card[0],card[1],card[4]],ok:a.ok,mode:'pick',device,subject:'cards',at:clock(),studio:true})
-   touchStreak(p)
+   const targetDeck=p.watchDeck?.version===a.deckVer?p.watchDeck:(p.watchDeckHistory||[]).find(d=>d.version===a.deckVer)
+   check(targetDeck&&Number.isInteger(a.index)&&a.index>=0&&a.index<targetDeck.cards.length&&typeof a.ok==='boolean')
+   const card=targetDeck.cards[a.index]
+   p.logs.push({id:'watch-custom',deck:'custom',name:targetDeck.title,day:today(),row:[card[0],card[1],card[4]],ok:a.ok,mode:'pick',device,subject:'cards',at:clock(),studio:true})
+   touchStreak(p);checkPactProgress(p,awardPoints)
    if(a.ok)awardPoints(p,2)
    p.logs=p.logs.slice(-800)
    return
@@ -278,12 +311,18 @@ export function createNetwork(clock=Date.now,options={}){
   }
   throw Error('该操作不在当前设备的同步范围内。')
  }
- function exchange(token,{since,action,id,active}={}){
+ function exchange(token,{since,action,id,active,telemetry}={}){
   tick()
   const c=clients.get(token)
   if(!c||c.expiry<=clock())return null
   if(c.away){c.away=false;rev++}
   c.seen=clock();c.active=active!==false
+  if(telemetry&&typeof telemetry==='object'){
+   const {battery,charging,queued}=telemetry
+   if(Number.isInteger(battery)&&battery>=-1&&battery<=100&&Number.isInteger(queued)&&queued>=0&&queued<=24){
+    c.telemetry={battery,charging:charging===true,queued}
+   }
+  }
   let message
   if(action&&!c.recent.has(id)){
    check(typeof id==='string'&&/^[a-f0-9]{16}$/.test(id))
@@ -297,7 +336,7 @@ export function createNetwork(clock=Date.now,options={}){
  function roster(){
   tick()
   return {groups:Object.fromEntries(Object.entries(rooms).map(([id,r])=>[id,r.people.map(p=>p.name)])),
-   clients:[...clients.values()].map(({id,role,device,group,index,seen})=>({id,role,device,group,index,online:live({seen})}))}
+   clients:[...clients.values()].map(({id,role,device,group,index,seen,telemetry})=>({id,role,device,group,index,online:live({seen}),telemetry:telemetry||null}))}
  }
  return {issue,join,exchange,tick,roster,revoke,save:persist,resetData,persistent:!!storePath,clear(){clients.clear();tickets.clear();rev++}}
 }

@@ -188,4 +188,33 @@ int main(){
   PreferencesUI pui;pui.raiseWake=false;pui.light=2;pui.silent=true;
   PreferencesUI pui2;pui2.load(pui.packed());
   assert(!pui2.raiseWake&&pui2.light==2&&pui2.silent);
+  // v9 NVS serialization round-trips & RaiseWake UI toggle
+  s=Study{};
+  s.pushOffline("0123456789abcdef","{\"type\":\"focus\",\"minutes\":10}");
+  s.custom.version="abcd1234";s.custom.title="热身卡";
+  s.custom.cards={{"smoke","烟","树","河","环保"}};
+  Study restored;
+  restored.loadOfflineQueue(s.serializeOfflineQueue());
+  restored.loadCustomDeck(s.serializeCustomDeck());
+  assert(restored.offlineQueue.size()==1&&restored.offlineQueue[0].id=="0123456789abcdef");
+  assert(restored.custom.version=="abcd1234"&&restored.custom.cards.size()==1&&restored.custom.cards[0].q=="smoke");
+  s.page=Page::WakePanel;draw();assert(f.contains(A::RaiseWake));
+  f.navigate(s,A::RaiseWake,0);assert(!f.prefs.raiseWake);
+  // v10 Adaptive power policy & low-battery guard checks
+  assert(PowerPolicy::pollIntervalMs(true,true,false,0)==1500u);
+  assert(PowerPolicy::pollIntervalMs(false,true,false,0)==12000u);
+  assert(PowerPolicy::pollIntervalMs(false,true,true,0)==1400u);
+  assert(PowerPolicy::pollIntervalMs(false,false,false,0)==10000u);
+  assert(PowerPolicy::pollIntervalMs(false,false,false,1)==20000u);
+  assert(PowerPolicy::pollIntervalMs(false,false,false,2)==40000u);
+  assert(PowerPolicy::pollIntervalMs(false,false,false,3)==60000u);
+  assert(PowerPolicy::lowBatteryGuard(12,false));
+  assert(!PowerPolicy::lowBatteryGuard(12,true));
+  assert(!PowerPolicy::lowBatteryGuard(50,false));
+  // v11 Offline RTC scheduled class-time auto-lock check
+  PolicyCache cpol{-1,-1,1800,8*60+10,8*60+50,true};
+  assert(cpol.inClassTime(8*3600+25*60)&&!cpol.inClassTime(9*3600));
+  f.paired=true;f.online=false;f.lock="";f.offlineReady=true;f.policy=cpol;
+  f.calendar={20260518,8*3600+25*60};assert(!f.portableOffline()&&f.blocked());
+  f.calendar={20260518,8*3600+55*60};assert(f.portableOffline()&&!f.blocked());
 }

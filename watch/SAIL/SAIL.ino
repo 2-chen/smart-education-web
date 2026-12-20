@@ -151,7 +151,7 @@ void activate(Action a){
   }else{
     face.navigate(study,a,esp_random());
     if(a==Action::Speak)speak();
-    if(a==Action::Brightness||a==Action::Silent||a==Action::Motion){
+    if(a==Action::Brightness||a==Action::Silent||a==Action::Motion||a==Action::RaiseWake){
       host.saveUI(face);
       if(a==Action::Brightness)display.setBrightness(face.prefs.brightness());
     }

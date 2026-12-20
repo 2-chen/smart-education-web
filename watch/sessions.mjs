@@ -49,6 +49,10 @@ function buildAction(student,packetVersion,action){
   check(typeof action.deckVer==='string'&&Number.isInteger(action.index)&&typeof action.ok==='boolean')
   return {type:'customAttempt',deckVer:action.deckVer,index:action.index,ok:action.ok}
  }
+ if(action.type==='setPact'||action.type==='requestTime'){
+  check(Number.isInteger(action.choice)&&action.choice>=0&&action.choice<=2)
+  return {type:action.type,choice:action.choice}
+ }
  check(false)
 }
 
@@ -68,8 +72,13 @@ export function createNetwork(clock=Date.now,coach=null,options={}){
  }
  function exchange(token,packet={}){
   if(packet.watch!==1)return hub.exchange(token,packet)
-  const {action,id,active,batch}=packet
-  let result=hub.exchange(token,{active})
+  const {action,id,active,batch,tel}=packet
+  let telemetry
+  if(tel!==undefined){
+   check(Array.isArray(tel)&&tel.length===3&&tel.every(Number.isInteger)&&tel[0]>=-1&&tel[0]<=100&&(tel[1]===0||tel[1]===1)&&tel[2]>=0&&tel[2]<=24)
+   telemetry={battery:tel[0],charging:tel[1]===1,queued:tel[2]}
+  }
+  let result=hub.exchange(token,{active,telemetry})
   if(!result)return null
   check(result.role==='student'&&result.device==='watch')
   let accepted=false
@@ -94,7 +103,14 @@ export function createNetwork(clock=Date.now,coach=null,options={}){
    if(!locked){
     for(const item of batch){
      check(item&&typeof item.id==='string'&&/^[a-f0-9]{16}$/.test(item.id))
-     const forwarded=buildAction(result.view.people[0],item.version??packet.version,item.action)
+     let forwarded
+     try{
+      forwarded=buildAction(result.view.people[0],item.version??packet.version,item.action)
+     }catch(err){
+      // Never let a single stale custom deck item block the rest of the offline queue.
+      if(item.action?.type==='customAttempt'){batchAck.push(item.id);continue}
+      throw err
+     }
      try{
       const next=hub.exchange(token,{active,id:item.id,action:forwarded})
       if(!next)return null
@@ -102,6 +118,7 @@ export function createNetwork(clock=Date.now,coach=null,options={}){
       batchAck.push(item.id)
      }catch(error){
       if(watchLock(result.view,result.view.people[0],new Date(clock())))break
+      if(forwarded.type==='customAttempt'){batchAck.push(item.id);continue}
       throw error
      }
     }

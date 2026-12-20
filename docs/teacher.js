@@ -1,4 +1,4 @@
-import {classNames,deviceNames,roomId,schoolNotices,bulletin,praiseChoices,addPraise} from './campus.js'
+import {classNames,deviceNames,roomId,schoolNotices,bulletin,praiseChoices,addPraise,applyScheduleInput,sampleTimetable} from './campus.js'
 import {extractWatchDeck,validateWatchDeck} from './watch-deck.js'
 import {verifyAccess} from './teacher-access.js'
 import {unique} from './recipes.js?v=school2'
@@ -157,11 +157,13 @@ export function teacherDesk({state,person,demo,live,save,go,modal,dialog,toast,r
  }
  function lesson(){
   const active=state.classTry?.until>Date.now()?state.classTry:null
+  const hasSched=state.schedule?.rows?.length
+  const schedPanel=`<section class="tcPanel">${cap('自动课表锁表（免手动开关）',badge(hasSched?'已启用 ('+hasSched+' 节)':'未启用',!hasSched))}<p>下发班级课表后，到上课时间全班手表与非课堂设备自动暂停，下课铃响自动恢复；老师仍可随时手动覆盖或临时下课。</p><div class="tcActions">${control('applySampleSched',hasSched?'重新下发标准示例课表':'一键启用标准小学课表','soft')}${hasSched?control('clearSched','停用自动课表','text'):''}</div></section>`
   return `<section class="tcPanel">${cap('课堂活动',badge(active?live?'上课中':'模拟上课中':'课间',!active))}
   ${demo?`<p>${live?'所选活动将在本班已配对的平板上打开，其他学习设备同步暂停。课堂将在 10 分钟后自动结束。':'在演示班选择开放的活动。点击“体验学生课堂”可以查看当前限制，单次体验最长 10 分钟。'}</p>
    <div class="tcModes">${Object.entries(modes).map(([k,title],i)=>control('mode:'+k,icon(modeIcons[i],24)+title,active?.mode===k?'soft':'')).join('')}</div>
    <div class="tcActions">${active?(live?'':control('try','体验学生课堂 '+arrow,'primary'))+control('endClass',live?'结束课堂':'模拟下课','soft'):control('mode:closed',live?'开始上课':'模拟上课','primary')}</div>`:'<p>使用虚构班级模拟专心听讲、指定练习和自由创作。</p>'+control('demo','进入演示班','primary')}
-  </section>${live?`<section class="tcPanel">${cap('已连接的设备',badge(state.devices.length+' 台'))}${state.devices.map(d=>'<div class="tcLine">'+label(people().find(p=>p.playCode===d.code))+' · '+deviceNames[d.device]+'</div>').join('')||hint('请在配对台添加学生设备。')}</section>`:`<section class="tcPanel">${cap('本机授权控制台',icon('lock-keyhole'))}<p>管理配对设备、发布课表和签发奖励，请在教师电脑打开项目里的 tools/teacher.command。教师预览不会向真实课堂发送指令。</p></section>`}`
+  </section>${demo?schedPanel:''}${live?`<section class="tcPanel">${cap('已连接的设备',badge(state.devices.length+' 台'))}${state.devices.map(d=>'<div class="tcLine">'+label(people().find(p=>p.playCode===d.code))+' · '+deviceNames[d.device]+'</div>').join('')||hint('请在配对台添加学生设备。')}</section>`:`<section class="tcPanel">${cap('本机授权控制台',icon('lock-keyhole'))}<p>管理配对设备、发布课表和签发奖励，请在教师电脑打开项目里的 tools/teacher.command。教师预览不会向真实课堂发送指令。</p></section>`}`
  }
  function review(){
   const list=visibleWorks().filter(w=>filter==='waiting'?['pending','reported'].includes(w.status):filter==='all'||filter===w.status)
@@ -266,6 +268,14 @@ export function teacherDesk({state,person,demo,live,save,go,modal,dialog,toast,r
    try{
     if(live){const msg=await live.send({type:'tcPushDeck',artworkId:w.id});dialog.close();render();toast(msg||'已推送到全班手表。')}
     else{const valid=validateWatchDeck(deck,inspect);for(const kid of people())kid.watchDeck={...valid,fromTeacher:true,updatedAt:Date.now()};save();dialog.close();render();toast('已将《'+valid.title+'》推送到全班手表。')}
+   }catch(e){toast(e.message)}
+   return
+  }
+  if(cmd==='applySampleSched'||cmd==='clearSched'){
+   const text=cmd==='applySampleSched'?sampleTimetable:''
+   try{
+    if(live){const msg=await live.send({type:'tcSchedule',text});render();toast(msg||'班级课表已更新。')}
+    else{if(text)state.schedule=applyScheduleInput(text);else delete state.schedule;save();render();toast(text?'已启用标准小学课表。':'已停用自动课表。')}
    }catch(e){toast(e.message)}
    return
   }

@@ -8,6 +8,7 @@ class WatchNetwork {
   Preferences prefs;
   String ssid,pass,origin,ticket,token,line,opId,opJson;
   uint32_t started=0,lastPoll=0;
+  int failStreak=0;
   bool waiting=false,expired=false;
   using Json=std::unique_ptr<cJSON,decltype(&cJSON_Delete)>;
   static const char *field(cJSON *o,const char *key){
@@ -23,6 +24,7 @@ class WatchNetwork {
     started=millis();
     if(ssid.length()){
       WiFi.mode(WIFI_STA);
+      WiFi.setSleep(true);
       WiFi.setAutoReconnect(true);
       WiFi.begin(ssid.c_str(),pass.c_str());
     }
@@ -130,6 +132,7 @@ class WatchNetwork {
     String body="{\"watch\":1,\"active\":";
     body+=(awake&&s.practicing()&&face.online&&face.lock.empty())?"true":"false";
     body+=",\"dial\":1";
+    body+=String(",\"tel\":[")+face.battery+","+(face.charging?1:0)+","+int(s.offlineQueue.size())+"]";
     if(!s.custom.wanted.empty()&&s.custom.wanted!=s.custom.version&&face.lock.empty())body+=",\"wantDeck\":1";
     if(s.asking&&s.page==Page::Model&&face.model&&face.lock.empty()){
       Card q=s.recommendation[0];
@@ -257,6 +260,7 @@ class WatchNetwork {
         }
         if(!nextCards.empty()){
           s.custom.version=v;s.custom.title=t;s.custom.cards=std::move(nextCards);s.custom.wanted=v;
+          prefs.putString("cd1",s.serializeCustomDeck().c_str());
         }
       }
     }
@@ -271,6 +275,7 @@ class WatchNetwork {
         auto item=cJSON_GetStringValue(cJSON_GetArrayItem(ackArr,i));
         if(item)s.ackOffline(item);
       }
+      if(n>0)prefs.putString("oq1",s.serializeOfflineQueue().c_str());
     }
     auto streak=cJSON_GetObjectItemCaseSensitive(obj,"streak");
     if(cJSON_IsArray(streak)&&cJSON_GetArraySize(streak)>=3){
@@ -283,8 +288,15 @@ class WatchNetwork {
       face.policy.bedMin=cJSON_GetArrayItem(pol,0)->valueint;
       face.policy.wakeMin=cJSON_GetArrayItem(pol,1)->valueint;
       face.policy.leftScreenSec=cJSON_GetArrayItem(pol,2)->valueint;
+      auto cwin=cJSON_GetObjectItemCaseSensitive(obj,"cwin");
+      if(cJSON_IsArray(cwin)&&cJSON_GetArraySize(cwin)>=2){
+        face.policy.classStartMin=cJSON_GetArrayItem(cwin,0)->valueint;
+        face.policy.classEndMin=cJSON_GetArrayItem(cwin,1)->valueint;
+      }else{
+        face.policy.classStartMin=face.policy.classEndMin=-1;
+      }
       face.policy.known=true;
-      prefs.putBytes("pol1",&face.policy,sizeof(face.policy));
+      prefs.putBytes("pol2",&face.policy,sizeof(face.policy));
     }
     face.offlineReady=true;
     face.model=cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(obj,"model"));
@@ -313,12 +325,16 @@ public:
     instruments(s,face);
     if(face.paired){
       face.goal=0;face.status="正在连接";
-      if(prefs.getBytesLength("pol1")==sizeof(PolicyCache)){
+      if(prefs.getBytesLength("pol2")==sizeof(PolicyCache)){
         PolicyCache savedPol{};
-        if(prefs.getBytes("pol1",&savedPol,sizeof(savedPol))==sizeof(savedPol)){
+        if(prefs.getBytes("pol2",&savedPol,sizeof(savedPol))==sizeof(savedPol)){
           face.policy=savedPol;face.offlineReady=true;
         }
       }
+      String savedDeck=prefs.getString("cd1","");
+      if(savedDeck.length())s.loadCustomDeck(savedDeck.c_str());
+      String savedQ=prefs.getString("oq1","");
+      if(savedQ.length())s.loadOfflineQueue(savedQ.c_str());
     }
     else if(prefs.getBytesLength("quiz2")==sizeof(Notebook)){
       Notebook saved{};
@@ -338,6 +354,7 @@ public:
     snprintf(id,sizeof(id),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
     if(face.portableOffline()){
       s.pushOffline(id,json.c_str());
+      prefs.putString("oq1",s.serializeOfflineQueue().c_str());
       return;
     }
     opId=id;opJson=json;
@@ -358,6 +375,7 @@ public:
            s.listen()?"\"deck\":\"earth\",\"mode\":\"listen\"":"\"deck\":\"earth\",\"mode\":\"meaning\"";
       act+=String(",\"row\":")+s.row+",\"ok\":"+(s.correct?"true":"false")+",\"conf\":"+s.lastConf+"}";
       s.pushOffline(id,act.c_str());
+      prefs.putString("oq1",s.serializeOfflineQueue().c_str());
     }
     if((!face.paired||offlineMode)&&s.page==Page::Result){
       prefs.putBytes("quiz2",&s.book,sizeof(s.book));
@@ -383,24 +401,36 @@ public:
     if(face.paired&&!expired){
       if(!wifi){
         face.online=false;face.status="正在连接 Wi-Fi";
-        if(millis()-started>20000){
-          result("WIFI");started=millis();WiFi.reconnect();
+        uint32_t waitMs=PowerPolicy::pollIntervalMs(awake,false,false,failStreak);
+        if(millis()-started>waitMs){
+          result("WIFI");started=millis();if(failStreak<4)failStreak++;
+          WiFi.reconnect();
           face.status="请检查网络或密码";
         }
-      }else if(millis()-lastPoll>=(face.online?1400u:2300u)){
-        bool grading=!s.pending.empty();
-        int status=exchange(s,face,awake);
-        lastPoll=millis();
-        if(status!=200){
-          face.online=false;
-          expired=status==400||status==401||status==409||status==403;
-          face.status=status==409?"请更新题库固件":expired?"请重新绑定手表":"正在重连配对台";
-          if(expired||millis()-started>22000)result(status==409?"VERSION":"LINK");
+      }else{
+        bool urgent=!s.pending.empty()||opId.length()>0||s.asking||!s.offlineQueue.empty();
+        uint32_t interval=PowerPolicy::pollIntervalMs(awake,face.online,urgent,failStreak);
+        if(millis()-lastPoll>=interval){
+          bool grading=!s.pending.empty();
+          int status=exchange(s,face,awake);
+          lastPoll=millis();
+          if(status==200){
+            failStreak=0;
+          }else{
+            face.online=false;if(failStreak<4)failStreak++;
+            expired=status==400||status==401||status==409||status==403;
+            face.status=status==409?"请更新题库固件":expired?"请重新绑定手表":"正在重连配对台";
+            if(expired||millis()-started>22000)result(status==409?"VERSION":"LINK");
+          }
+          changed|=grading&&s.pending.empty();
         }
-        changed|=grading&&s.pending.empty();
       }
     }
     instruments(s,face);
+    if(PowerPolicy::lowBatteryGuard(face.battery,face.charging)){
+      if(face.wakeEnabled){face.wakeEnabled=false;changed=true;}
+      if(face.prefs.light>0){face.prefs.light=0;changed=true;}
+    }
     changed|=face.battery!=battery||face.charging!=charging||s.asking!=asking||model!=face.model||
              face.goal!=goal||date!=face.calendar.date||done!=s.journal.done;
     return changed||available!=s.available||oldStatus!=face.status||oldIP!=face.ip||oldLock!=face.lock||oldTime!=face.time||

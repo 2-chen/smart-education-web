@@ -52,6 +52,19 @@ async function handler(req,res){
      const qr=qrcode(0,'M');qr.addData(address);qr.make()
      return json(200,{address,qr:qr.createDataURL(5,20)})
     }
+    if(data.op==='demoPack'){
+     const group=data.group||'c3',index=Number.isInteger(data.index)?data.index:0
+     const specs=[
+      ['学生平板',{role:'student',group,index,device:'tablet'}],
+      ['仿真手表',{role:'student',group,index,device:'watch'}],
+      ['家长端',{role:'parent',group,index}],
+      ['教师工作台',{role:'teacher',group,index:0}],
+      ['学校管理',{role:'school',group:'c3',index:0}]
+     ]
+     const base='http://'+(ip||loopback)+':'+port+'/?live=1#pair='
+     const pack=specs.map(([label,grant])=>({label,role:grant.role,device:grant.device||'',address:base+hub.issue(grant)}))
+     return json(200,{pack})
+    }
     return json(200,{...hub.roster(),model:coach.enabled,persistent:hub.persistent,ip,interfaces:available()})
    }
    if(data.ticket){

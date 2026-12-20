@@ -1,3 +1,5 @@
+import {phonicsHint} from '../docs/phonics.js'
+import {magnitudeHint,diagnoseMagnitude} from '../docs/number-sense.js'
 // Only the local administrator can opt into a local Ollama model. Prompts
 // consist exclusively of built-in cards; never interpolate watch input.
 const endpoint='http://127.0.0.1:11434/api/'
@@ -24,11 +26,14 @@ export function tutor(send=fetch){
   const task=new AbortController()
   pending=task
   cache.set(key,'')
+  const phonics=/[a-zA-Z]{3,}/.test(q)?phonicsHint(q):''
+  const mathSense=!phonics?magnitudeHint(q):''
+  const wrongSense=wrongAnswer?diagnoseMagnitude(q,answer,wrongAnswer):''
   const guidance=example
    ?'用一个日常例子说明。'
    :wrongAnswer
-    ?'学生刚才错选了「'+wrongAnswer+'」。不要直接批评或只给结论，用一句温柔的反问或对比点破误区，引导孩子自己想通。'
-    :'用简单的话解释思路，先给线索。'
+    ?'学生刚才错选了「'+wrongAnswer+'」。'+(wrongSense?'结合「'+wrongSense+'」，':'')+'不要直接批评或只给结论，用一句温柔的反问或对比点破误区，引导孩子自己想通。'
+    :(phonics?'参考「'+phonics+'」，用简单的话解释记忆思路，先给线索。':mathSense?'结合「'+mathSense+'」，用简单的话解释思路，先给线索。':'用简单的话解释思路，先给线索。')
   const prompt='你是小学老师。题目「'+q+'」，标准答案「'+answer+'」。'+guidance+
    '用简体中文，少于50个字。只输出讲解，不使用标题、表情或网址。'
   // Do not hold up the watch heartbeat, pause checks or answer submissions.

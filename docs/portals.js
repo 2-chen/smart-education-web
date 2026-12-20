@@ -1,9 +1,10 @@
-import {esc,icon,select} from './ui.js'
+import {esc,icon,select,download} from './ui.js'
 import {today} from './model.js?v=school2'
 import {entries,report} from './mistake-book.js?v=studio1'
 import {secondClass} from './classdemo.js?v=campus1'
 import {classSummary,deviceNames,classNames,limits,effective,usage,policy,schoolNotices,roomId,bulletin,updateFamily,updateSchool,blocked,praiseChoices} from './campus.js'
 import {pointsState,streakState} from './reward.js?v=school2'
+import {weeklyDigest,digestHtml} from './digest.js'
 const familyNav={overview:['sun','家庭首页'],growth:['chart-spline','成长报告'],coach:['book-marked','错题陪练'],devices:['tablet','设备与时间'],messages:['notebook-tabs','家校消息']}
 const schoolNav={overview:['graduation-cap','校园总览'],classes:['users-round','班级教学'],fleet:['monitor','设备管理'],news:['notebook-pen','通知中心'],policy:['lock-keyhole','安全策略']}
 const button=(act,label,cls='text')=>`<button type="button" data-port="${act}" class="${cls}">${label}</button>`
@@ -42,10 +43,14 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
   return (p.tasks||[]).filter(t=>t.day===today()&&['parent','teacher'].includes(t.from)).map(t=>row('circle-check',esc(t.name),t.from==='teacher'?'老师布置':'家人安排',tag(t.done?'已完成':'待完成',t.done))).join('')||empty('今天还没有家校任务。')
  }
  function watchBridge(p){
+  const req=p.timeRequest?.day===today()&&p.timeRequest.status==='pending'
+   ?row('timer','礼貌延时申请 · '+esc(p.timeRequest.reason),'孩子申请再收个尾（每天限申请 1 次）','<div class="tcActions">'+button('replyTime:approve','同意 +10 分钟','primary')+button('replyTime:decline','今天先休息','soft')+'</div>'):''
+  const pact=p.pact?.day===today()
+   ?row('sparkles','今日自主微契约 · '+esc(p.pact.label),p.pact.done?'孩子已守约达成（+8 航海积分）':'孩子今天自己立下的学习约定',tag(p.pact.done?'已守约':'进行中',p.pact.done)):''
   const teaches=(p.teachLogs||[]).slice(0,4).map(t=>row('smile','讲给家人听 · '+esc(t.label),t.day+' · 不录音不打分，口头复述打卡',t.praised?tag('已点赞鼓励',true):'<div class="tcActions">'+button('praise:0:'+t.id,praiseChoices[0],'soft')+button('praise:1:'+t.id,praiseChoices[1],'text')+'</div>')).join('')
   const flags=(p.watchFlags||[]).filter(f=>!f.resolved)
   const flagRow=flags.length?row('watch','手表带回 '+flags.length+' 道卡壳题',flags.slice(0,3).map(f=>esc(f.label)).join('、')+' · 建议在平板端一起深挖',tag('待深挖')):''
-  return teaches+flagRow
+  return req+pact+teaches+flagRow
  }
  function coaching(p){
   const replies=(p.responses||[]).slice(0,8).map(t=>row(t.role==='parent'?'smile':'graduation-cap',esc(t.message),t.day+' · '+(t.role==='teacher'?'老师布置':'家庭反馈'),t.role==='teacher'?tag(t.done?'已完成':'待复练',t.done):'')).join('')
@@ -87,7 +92,9 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
     const attempts=history.filter(l=>l.day>=today(-6)&&(l.subject||p.apps.find(a=>a.id===l.id)?.type)===k)
     return row(i,v,'近七天 '+attempts.length+' 题次',tag('答对 '+attempts.filter(a=>a.ok).length+' 题',!attempts.length))
    }).join('')
-   content='<div class="cpColumns">'+block('近七天练习量',chart(weeks)+'<p>近七天累计 '+weeks.reduce((a,b)=>a+b,0)+' 题次。建议让孩子选择一道错题，试着说出解题思路。</p>')+block('各科学习',detail)+'</div>'+block('创作动态',work||empty('作品提交后，家长可在这里了解审核进度。'))
+   const d=weeklyDigest(p,state)
+   const digestBlock=block('本周无焦虑成长周报',`<p><b>${esc(d.highlight)}</b></p><p>本周自主练习 ${d.attempts} 题次（较上周 ${d.delta>=0?'+'+d.delta:d.delta}）· 专注 ${d.focusMins} 分钟 · 亲子讲解 ${d.teachCount} 次 · 攻克 ${d.resolvedFlags+d.mastered} 项。</p><p class="cpQuote">下周 5 分钟陪伴建议：${esc(d.nextStep)}</p>`,button('exportDigest','导出成长周报','soft'))
+   content=digestBlock+'<div class="cpColumns">'+block('近七天练习量',chart(weeks)+'<p>近七天累计 '+weeks.reduce((a,b)=>a+b,0)+' 题次。关注孩子自身的纵向微进步，不与其他同学做排名对比。</p>')+block('各科学习',detail)+'</div>'+block('创作动态',work||empty('作品提交后，家长可在这里了解审核进度。'))
   }else if(family==='coach')content=coaching(p)
   else if(family==='devices')content='<div class="cpColumns">'+block('我的设备',deviceList+times,pause)+block('家庭规则',controls)+'</div>'
   else content=block('学校通知',familyRows())+block('老师与家庭的任务',plans(p),more('coach','反馈陪练'))
@@ -105,15 +112,23 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
   const listing=rows.map(r=>row('users-round',classNames[r.id],r.active+' / '+r.count+' 人参与 · 正确率 '+percentage(r.right,r.attempts),more('detail:'+r.id,'查看'))).join('')
   const devices=Object.entries(deviceNames).map(([id,v])=>row(deviceIcons[id],v,live?'最近 5 秒保持连接':'配对后显示在线数量',tag(rows.reduce((n,x)=>n+x.devices[id],0)+' 台',true))).join('')
   const notices=(campus.news||[]).map(n=>row('notebook-tabs',bulletin[n.topic][0],(classNames[n.to]||'全校')+' · '+n.day+' · '+n.receipts+' 份回执',button('withdraw:'+n.id,'撤回','text'))).join('')||empty('还没有发布学校通知。')
+  const compliance=block('教育部 2025 AI 教学合规自检',row('lock-keyhole','小学阶段无开放公网生成','手表与学生端采用受控提示词与分龄策略，防止独自滥用开放式大模型',tag('已生效'))+
+   row('layers','作品先审后发与一键撤回','所有 SAIL Studio 共创作品经本班教师审核后才对同学可见',tag('已生效'))+
+   row('circle-check','零录音采集与匿名汇总','手表语音唤醒与亲子讲解全程不录音、不上传；校园看板零个人身份信息',tag('已生效'))+
+   row('timer','双端护眼与作息硬锁止','全校屏幕上限与家庭休息时段取更短值执行，离线手表本地 RTC 同步生效',tag('已生效')))
+  const health=block('全校习惯与手表联动健康',row('timer','今日累计专注学习','含腕上专注与安静陪学（匿名汇总）',tag(sum('focusMins')+' 分钟'))+
+   row('smile','今日亲子「讲给家人听」','不录音不打分，促进家庭口头复述表达',tag(sum('teachCount')+' 次'))+
+   row('watch','手表标疑待讲评热点','已自动汇聚至各班教师端辅助课前精准讲评',tag(sum('watchFlags')+' 题'))+
+   row('sparkles','连续航海 2 天以上','温和个人连胜与护航卡机制，无班级排名焦虑',tag(sum('streakActive')+' 人')))
   let content
-  if(school==='overview')content=`<div class="schoolHero"><div><small>SAIL CAMPUS　/　虚构演示学校</small><h2>${sum('active')} 位同学今天参与了学习</h2><p>${rows.length} 个班级 · 今日累计完成 ${sum('attempts')} 题次</p>${button('news','发布学校通知 '+icon('arrow-right',15),'primary')}</div>
+  if(school==='overview')content=`<div class="schoolHero"><div><small>SAIL CAMPUS　/　虚构演示学校</small><h2>${sum('active')} 位同学今天参与了学习</h2><p>${rows.length} 个班级 · 今日累计完成 ${sum('attempts')} 题次 · 专注 ${sum('focusMins')} 分钟</p>${button('news','发布学校通知 '+icon('arrow-right',15),'primary')}</div>
    <div class="cpOrbit" style="--turn:${percentage(sum('active'),sum('count'))}"><div><strong>${percentage(sum('active'),sum('count'))}</strong><small>参与率</small></div></div></div>`+
-   tiles([['users-round','在班学生',sum('count'),'人','classes'],['monitor','在线设备',sum('online'),'台','fleet'],['book-marked','待复练',sum('needs'),'题','classes'],['lock-keyhole','作品待审',sum('pending')+sum('reported'),'份','policy']])+
-   '<div class="tcSplit">'+block('七天练习趋势',chart(day),tag('题次',true))+block('班级动态',listing,more('classes','全部'))+'</div>'+block('学校通知',notices,more('news','管理'))
+   tiles([['users-round','在班学生',sum('count'),'人','classes'],['monitor','在线设备',sum('online'),'台','fleet'],['watch','手表热点',sum('watchFlags'),'题','classes'],['lock-keyhole','作品待审',sum('pending')+sum('reported'),'份','policy']])+
+   '<div class="tcSplit">'+block('七天练习趋势',chart(day),tag('题次',true))+block('班级动态',listing,more('classes','全部'))+'</div><div class="cpColumns">'+health+compliance+'</div>'+block('学校通知',notices,more('news','管理'))
   if(school==='classes')content=block('教学情况',`<div class="tcTable"><table><thead><tr><th>班级</th><th>今日参与</th><th>答题次数</th><th>正确率</th><th>待复练</th><th>任务完成</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td>${classNames[r.id]}</td><td>${r.active} / ${r.count}</td><td>${r.attempts}</td><td>${percentage(r.right,r.attempts)}</td><td>${r.needs}</td><td>${r.done} / ${r.todo}</td><td>${more('detail:'+r.id)}</td></tr>`).join('')}</tbody></table></div>`)+block('近七天练习量',chart(day))
   if(school==='fleet')content='<div class="cpColumns">'+block('设备在线情况',devices)+block('分班管理',rows.map(r=>row('users-round',classNames[r.id],r.online+' 台在线 · '+(cfg.paused||campus.paused?.[r.id]?'已暂停':r.lesson?'上课中':'可用'),button('pause:'+r.id,campus.paused?.[r.id]?'恢复班级':'暂停班级','soft'))).join('')+'<p>暂停期间会停止播放与收音。恢复后仍遵守家庭限制。</p>',all)+'</div>'
   if(school==='news')content='<div class="cpColumns">'+block('发送通知',`<form id="campusNews"><label>接收范围<select name="to">${select({all:'全校',...classNames})}</select></label><label>选择内容<select name="topic" id="cpTopic">${select(bulletin.map(b=>b[0]))}</select></label><p class="cpQuote" id="cpPreview">${bulletin[0][1]}</p><button class="primary">发布给学生和家长</button></form>`)+block('已发布与回执',notices)+'</div>'
-  if(school==='policy')content='<div class="cpColumns">'+block('全校使用规则',`<form id="campusRules">${timeSelect('screen','每日屏幕时间上限',cfg.screen??120,[15,30,45,60,90,120])}${toggle('create','开放创作室',cfg.create!==false)}${toggle('games','开放益智乐园',cfg.games!==false)}<p>家庭可设置更短的时长。关闭活动会让正在使用的学生回到休息页。</p><button class="primary">应用全校规则</button></form>`)+block('安全汇总',row('lock-keyhole','内容拦截','仅统计类别和次数',tag(sum('holds')+' 次'))+row('layers','待教师审核','由对应班级老师处理',tag(sum('pending')+' 份'))+row('circle-alert','举报复核','复核期间作品已隐藏',tag(sum('reported')+' 份')))+'</div>'
+  if(school==='policy')content='<div class="cpColumns">'+block('全校使用规则',`<form id="campusRules">${timeSelect('screen','每日屏幕时间上限',cfg.screen??120,[15,30,45,60,90,120])}${toggle('create','开放创作室',cfg.create!==false)}${toggle('games','开放益智乐园',cfg.games!==false)}<p>家庭可设置更短的时长。关闭活动会让正在使用的学生回到休息页。</p><button class="primary">应用全校规则</button></form>`)+block('安全汇总',row('lock-keyhole','内容拦截','仅统计类别和次数',tag(sum('holds')+' 次'))+row('layers','待教师审核','由对应班级老师处理',tag(sum('pending')+' 份'))+row('circle-alert','举报复核','复核期间作品已隐藏',tag(sum('reported')+' 份')))+'</div>'+compliance
   return `<div class="teacherShell schoolShell"><aside class="tcRail"><div class="tcBrand"><img src="brand/marks/sail.svg" alt=""><b>SAIL</b><span>学校端</span></div>
    <div class="tcNav">${Object.entries(schoolNav).map(([k,[i,t]])=>button(k,icon(i)+t,k===school?'current':'')).join('')}</div>
    <div class="tcExit">${!live?button('teacher','教师工作台')+button('parent','家长端')+button('home','学生端'):''}</div></aside>
@@ -148,6 +163,8 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
    if(cmd==='device')return apply({type:'device',device:arg,value:!cfg.disabled?.includes(arg)},role,'设备设置已更新。')
    if(cmd==='ack')return apply({type:'ack',id:arg},role,'回执已送达。')
    if(cmd==='praise')return apply({type:'praise',choice:+arg,teachId:arg2},role,'鼓励已送到孩子的手表。')
+   if(cmd==='replyTime')return apply({type:'replyTimeRequest',decision:arg},role,arg==='approve'?'已同意延长 10 分钟。':'已温和提醒孩子休息。')
+   if(cmd==='exportDigest'){download(digestHtml(p,state),'SAIL-成长周报-'+today()+'.html','text/html;charset=utf-8');toast('已导出本周无焦虑成长周报。');return}
   }
   if(role!=='school')return
   if(cmd==='detail'){

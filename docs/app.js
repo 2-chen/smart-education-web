@@ -1,6 +1,6 @@
 import {connectLive} from './live.js'
 import {portals} from './portals.js'
-import {accountTime,blocked,effective,typeOfDevice,schoolNotices,bulletin,deviceNames,classNames} from './campus.js'
+import {accountTime,blocked,effective,typeOfDevice,schoolNotices,bulletin,deviceNames,classNames,pactChoices,timeRequestChoices,setPact,checkPactProgress,requestExtraTime} from './campus.js'
 import {teacherDesk} from './teacher.js?v=campus1'
 import {demoClass} from './classdemo.js?v=campus1'
 import {ageBand,bandNames,canChat,inspect,screenText,event as safetyEvent,messages,decide,reasons} from './guardian.js'
@@ -16,6 +16,8 @@ import {readFile} from './importer.js?v=school2'
 import {settings,darkView,audioActions,disposeRecording,recordModal} from './listen.js?v=studio1'
 import {games} from './games.js?v=school2'
 import {awardPoints,touchStreak,streakState,pointsState} from './reward.js?v=school2'
+import {phonicsHint} from './phonics.js'
+import {magnitudeHint} from './number-sense.js'
 import {book,entries,practiceApp,familyModal,report,exportReport,receive} from './mistake-book.js?v=studio1'
 import {setup,commons,planet,publishForm,details,shareLink,ideas} from './commons.js?v=school2'
 import {unique,output,focusOptions,scenes,contexts,planText,recipe,createLocal,priorityRows,titleOf,snapshot,unpack} from './recipes.js?v=school2'
@@ -111,9 +113,14 @@ function notices(){
  const pr=(p.praises||[]).find(x=>!x.seen)
  const flags=(p.watchFlags||[]).filter(f=>!f.resolved)
  const st=streakState(p)
+ const pact=p.pact?.day===today()?p.pact:null
+ const pactBanner=pact
+  ?`<div class="cpNotice"><b>今日自主微契约：${esc(pact.label)}</b><span>${pact.done?'已守约达成（+8 航海积分）！':'完成自己立下的小目标可获 +8 积分'}</span></div>`
+  :`<div class="cpNotice"><b>立个今日自主微契约（守约 +8 积分）</b><div class="bookButtons">${pactChoices.map((c,i)=>btn('setPact:'+i,c,'soft')).join('')}</div></div>`
  return (pr?'<div class="cpNotice"><b>'+(pr.from==='teacher'?'老师':'家长')+'点赞鼓励：'+esc(pr.text)+'</b>'+btn('seenPraise:'+pr.id,'开心收下','soft')+'</div>':'')+
   (st.shieldedDay===today()?'<div class="cpNotice"><b>护航冻结卡已帮你保住 '+st.days+' 天连胜</b><span>今天完成任意学习即可继续远航，剩余 '+st.freezes+' 张护航卡。</span></div>':'')+
   (flags.length?'<div class="cpNotice"><b>从手表带回 '+flags.length+' 道卡壳题</b><span>'+esc(flags.slice(0,2).map(f=>f.label).join('、'))+'</span>'+btn('page:book','去平板深挖','soft')+'</div>':'')+
+  pactBanner+
   (note?'<div class="cpNotice"><b>'+bulletin[note.topic][0]+'</b><span>'+bulletin[note.topic][1]+'</span>'+(p.ack?.includes(note.id)?'':btn('ackNotice:'+note.id,'收到','text'))+'</div>':'')+
   (pending?'<div class="cpNotice"><b>今天有 '+pending+' 项家校任务</b>'+btn('page:plan','查看学习计划','text')+'</div>':'')
 }
@@ -347,7 +354,7 @@ function answer(value){
   const fixed=session.fix?.list[session.done-1]
   const origin=fixed?.external?{external:true,studio:fixed.studio,course:fixed.course,skill:fixed.skill}:{}
   record(p,a,session.row,ok,self?'self':a.mode,false,{...origin,at:Date.now(),device,usedHint:!!session.usedHint,partial,completedOK:session.allCorrect,activity:a.mode,subject:a.type,response})
-  if(!live&&!partial){touchStreak(p);if(ok)awardPoints(p,2)}
+  if(!live&&!partial){touchStreak(p);checkPactProgress(p,awardPoints);if(ok)awardPoints(p,2)}
   if(live){
    const row=['decimal','earth'].includes(a.deck)?pool(a,p).findIndex(r=>r[0]===session.row[0]&&r[1]===session.row[1]):-1
    if(row>=0)syncStudent({type:'attempt',deck:a.deck,mode:a.mode,ok,hint:!!session.usedHint,row,partial,completedOK:session.allCorrect,self})
@@ -372,7 +379,10 @@ function explain(){
  if(a.type==='math'&&!decks[a.deck]?.topic){
   const [x,op,y]=row[0].split(' '),z=row[1]
   tip=(a.deck==='decimal'?decimalMethod(row)+' ':'')+'验算　'+({'+':z+' − '+y+' = '+x,'−':z+' + '+y+' = '+x,'×':z+' ÷ '+y+' = '+x,'÷':z+' × '+y+' = '+x}[op])
- }else if(a.type==='words'&&!tip)tip=row[0].split('').join(' · ')
+ }else if(a.type==='words'){
+  const ph=phonicsHint(row[0])
+  tip=[ph,tip].filter(Boolean).join(' · ')||row[0].split('').join(' · ')
+ }
  const item=!session.preview&&session.step===session.steps.length-1&&reviewSchedule(p,{...a,mode:session.mode}).find(i=>i.row[0]===row[0])
  return (tip?`<small>${esc(tip)}</small>`:'')+(item&&session.result&&session.allCorrect?`<small>安排在${when(item.due)}复习</small>`:'')
 }
@@ -409,12 +419,16 @@ function itemData(){return {key:currentItem(),id:active().id,deck:active().deck,
 function hintFor(a,row){
  const solutionText=solution(a,row)
  if(decks[a.deck]?.topic)return row[2]
- if(a.deck==='decimal')return decimalMethod(row,true)
+ if(a.deck==='decimal'){
+  const sense=magnitudeHint(row[0])
+  return (sense?sense+' ':'')+decimalMethod(row,true)
+ }
  if(a.type==='math'){
   const [x,op,y]=row[0].split(' ')
   return {'+':'把 '+y+' 分开，先把前面的数凑成整十。','−':'可以试试倒过来想，几加 '+y+' 等于 '+x+'？','×':'可以把 '+y+' 个 '+x+' 加起来。','÷':'想一想，'+y+' 乘几等于 '+x+'？'}[op]
  }
- if(a.type==='words'&&row[2]&&a.mode==='meaning')return row[2]
+ if(a.type==='words'&&row[2]&&a.mode==='meaning')return phonicsHint(row[0])+' · '+row[2]
+ if(a.type==='words'&&['spell','dict','cloze'].includes(a.mode))return phonicsHint(row[0])+'（共 '+row[0].length+' 个字符）'
  if(a.mode==='listen')return '单词以 '+row[0][0]+' 开头，共 '+row[0].length+' 个字母。'
  return solutionText.length<2?'答案只有一个字。':'首字是「'+solutionText[0]+'」，共 '+solutionText.length+' 个字符。'
 }
@@ -559,7 +573,7 @@ function focus(){
  focusEnd=Date.now()+remaining*1000
  focusInterval=setInterval(()=>{
   if(Date.now()>=focusEnd){
-   p.focus??=[];p.focus.push({day:today(),minutes:focusDuration/60,device});if(!live)awardPoints(p,focusDuration/30);save();syncStudent({type:'focus',minutes:focusDuration/60});stopFocus();render();silence();speak([clips.finish])
+   p.focus??=[];p.focus.push({day:today(),minutes:focusDuration/60,device});if(!live){touchStreak(p);checkPactProgress(p,awardPoints);awardPoints(p,focusDuration/30)}save();syncStudent({type:'focus',minutes:focusDuration/60});stopFocus();render();silence();speak([clips.finish])
   }else if($('#clock'))$('#clock').textContent=focusClock()
  },250)
  render()
@@ -761,7 +775,7 @@ function updateFromHub(view,restore,action){
    const next=people[0]
    p.logs=[...next.logs,...p.logs.filter(l=>l.localOnly||l.studio||l.external)]
    p.tasks=[...next.tasks||[],...p.tasks?.filter(t=>!t.from)||[]]
-   for(const key of ['responses','focus','listens','family','usage','ack','watchFlags','teachLogs','praises','watchDeck','sailPoints','streak','play'])if(next[key]!==undefined)p[key]=next[key]
+   for(const key of ['responses','focus','listens','family','usage','ack','watchFlags','teachLogs','praises','watchDeck','sailPoints','streak','pact','timeRequest','play'])if(next[key]!==undefined)p[key]=next[key]
   }else if(people){
    people.forEach((kid,i)=>Object.assign(state.people[i],kid))
   }
@@ -780,10 +794,14 @@ function render(){
  locked=lockReason()
  if(locked){
   silence();stopFocus();disposeRecording();club.exit();dialog.close();dark=false
+  const req=p.timeRequest?.day===today()?p.timeRequest:null
+  const negotiate=locked==='今天的屏幕时间已用完'
+   ?(req?`<p>${req.status==='pending'?'已向家长发出礼貌申请，请耐心等待回复…':'家长建议今天先让眼睛休息，明天再继续吧！'}</p>`
+    :`<p>还差一点点想收个尾？每天可向家长礼貌申请 1 次：</p><div class="tcActions">${timeRequestChoices.map((c,i)=>btn('requestTime:'+i,c,'soft')).join('')}</div>`):''
   const options=connectionError?'':(!restricted()&&!live?btn('page:parent','家长端','soft')+(demo?btn('page:school','学校端','soft'):'')+btn('device:audio','耳机','soft')+btn('device:tablet','平板','soft'):'')+
    (!restricted()&&!blocked(state,p,device)?btn('home','回到首页','primary'):'')+
    (visitingClass?btn('exitTrial','返回教师工作台','soft'):'')
-  root.innerHTML=networkBar()+'<section class="cpLock">'+icon('lock-keyhole',32)+'<h1>'+esc(locked)+'</h1><p>学习已暂停</p><div class="tcActions">'+options+'</div></section>'
+  root.innerHTML=networkBar()+'<section class="cpLock">'+icon('lock-keyhole',32)+'<h1>'+esc(locked)+'</h1><p>学习已暂停</p>'+negotiate+'<div class="tcActions">'+options+'</div></section>'
   return
  }
  if(page==='school'||page==='parent'){
@@ -957,7 +975,7 @@ function runCorrections(list,task){
 function handle(action,id){
  if(connectionError)return
  if(live&&['profile','switch','fresh','newBlank','pair','empty'].includes(action))return
- if(lockReason()&&!['page','device','home','exitTrial'].includes(action))return
+ if(lockReason()&&!['page','device','home','exitTrial','requestTime'].includes(action))return
  if(action==='exitTrial'&&demo&&visitingClass){
   visitingClass=false;refreshLesson(true);go('tablet','teacher');return
  }
@@ -1091,6 +1109,18 @@ function handle(action,id){
   case 'add':modal('新建学习空间',`<form id="new"><label>昵称<input name="name" required maxlength="6" placeholder="用昵称就好"></label><label>年级<input name="grade" maxlength="8" placeholder="选填"></label><div class="actions"><button class="primary">创建</button></div></form>`);break
   case 'clear':confirmAction('清空当前学生的练习记录？','empty','清空后，进度和错题会一起重置。应用及词表会保留。');break
   case 'empty':p.logs=[];p.sent=[];p.responses=[];bookTopic='all';p.focus=[];p.listens=[];save();go('tablet');break
+  case 'setPact':{
+   const choice=Number(id)
+   if(live){live.send({type:'setPact',choice}).then(msg=>toast(msg||'已立下今日微契约！')).catch(e=>toast(e.message));break}
+   try{const msg=setPact(p,choice);checkPactProgress(p,awardPoints);save();render();toast(msg)}catch(e){toast(e.message)}
+   break
+  }
+  case 'requestTime':{
+   const choice=Number(id)
+   if(live){live.send({type:'requestTime',choice}).then(msg=>{render();toast(msg||'已发送延时申请。')}).catch(e=>toast(e.message));break}
+   try{const msg=requestExtraTime(p,choice);save();render();toast(msg)}catch(e){toast(e.message)}
+   break
+  }
   case 'seenPraise':{
    const pr=p.praises?.find(x=>x.id===id)
    if(pr){pr.seen=true;save();syncStudent({type:'seenPraise',id});render();toast('继续加油！')}

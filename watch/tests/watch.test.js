@@ -446,3 +446,165 @@ test('v8: 元认知信心校准 conf 识别“错觉掌握”，模糊答对提�
  assert.equal(watch({version:ver,id:'cc00000000000003',action:{type:'attempt',deck:'earth',mode:'meaning',row:0,self:false,answer:'烟',ok:true,conf:1}}).accepted,true)
  assert.equal(logs().at(-1).conf,1)
 })
+
+test('v9: 离线自定义小工具版本漂移容错（最近3版正常入账，超期版本不阻塞队列）',()=>{
+ const {watch,logs,link,send}=setup()
+ const tablet=link('student','tablet'),teacher=link('teacher')
+ // Push v1 custom deck to student
+ send(tablet,{type:'pushWatchDeck',title:'旧版词卡',cards:[['smoke','烟','树','河','环保词']]})
+ const v1=watch({dial:1}).cver
+ // Teacher pushes newer class deck v2 -> v1 moves into watchDeckHistory
+ send(teacher,{type:'tcPushDeck',title:'新版课堂热身',cards:[['clean','干净','脏','烟','反义词']]})
+ const v2=watch({dial:1}).cver
+ assert.notEqual(v1,v2)
+ const before=logs().length
+ // Offline batch has: 1) v1 historical customAttempt, 2) ancient expired customAttempt, 3) valid focus
+ const reply=watch({dial:1,batch:[
+  {id:'dd00000000000001',action:{type:'customAttempt',deckVer:v1,index:0,ok:true}},
+  {id:'dd00000000000002',action:{type:'customAttempt',deckVer:'00000000',index:0,ok:true}},
+  {id:'dd00000000000003',action:{type:'focus',minutes:5}}
+ ]})
+ assert.deepEqual(reply.batchAck,['dd00000000000001','dd00000000000002','dd00000000000003'])
+ assert.equal(logs().length,before+1)
+ assert.equal(logs().at(-1).name,'旧版词卡')
+ assert.equal(reply.pts,12) // +2 from v1 attempt + 10 from 5m focus
+})
+
+test('v9: 家长无焦虑成长周报生成与学校端教育部2025匿名习惯健康汇总',async()=>{
+ const {weeklyDigest,digestHtml}=await import('../../docs/digest.js')
+ const {watch,link,send}=setup()
+ const school=link('school'),parent=link('parent')
+ const ver=watch().version
+ assert.equal(watch({dial:1,version:ver,id:'ee00000000000001',action:{type:'flag',deck:'decimal',row:0}}).accepted,true)
+ assert.equal(watch({dial:1,version:ver,id:'ee00000000000002',action:{type:'teachDone',deck:'earth',row:0}}).accepted,true)
+ assert.equal(watch({dial:1,version:ver,id:'ee00000000000003',action:{type:'focus',minutes:10}}).accepted,true)
+ // School overview gets anonymous health metrics without any student PII
+ const schoolView=send(school,{type:'pause',to:'c2',value:false})
+ const c3=schoolView.classes.find(c=>c.id==='c3')
+ assert.equal(c3.watchFlags,1)
+ assert.equal(c3.teachCount,1)
+ assert.ok(c3.focusMins>=10)
+ assert.ok(!JSON.stringify(schoolView).includes('小禾'))
+ // Parent weekly digest computes anxiety-free highlight & printable HTML
+ const pView=send(parent,{type:'praise',choice:0})
+ const kid=pView.people[0]
+ const d=weeklyDigest(kid,pView)
+ assert.equal(d.openFlags,1)
+ assert.equal(d.teachCount,1)
+ assert.ok(d.focusMins>=10)
+ assert.match(d.nextStep,/手表带回/)
+ const html=digestHtml(kid,pView)
+ assert.match(html,/SAIL 无焦虑成长周报/)
+ assert.doesNotMatch(html,/排名第/)
+})
+
+test('v10: 手表电量与离线积压遥测上报、非法遥测拦截与五年级自然拼读音节拆分',async()=>{
+ const {phonicsChunks,phonicsHint}=await import('../../docs/phonics.js')
+ const {tutor}=await import('../tutor.mjs')
+ // 1. Telemetry reporting and validation
+ const {hub,watch}=setup()
+ watch({dial:1,tel:[14,0,3]})
+ const client=hub.roster().clients.find(c=>c.device==='watch')
+ assert.deepEqual(client.telemetry,{battery:14,charging:false,queued:3})
+ watch({dial:1,tel:[85,1,0]})
+ assert.deepEqual(hub.roster().clients.find(c=>c.device==='watch').telemetry,{battery:85,charging:true,queued:0})
+ assert.throws(()=>watch({dial:1,tel:[150,0,0]}))
+ assert.throws(()=>watch({dial:1,tel:[50,2,0]}))
+ // 2. Phonics syllabification for curated Grade 5 words & fallback heuristic
+ assert.equal(phonicsChunks('recycle'),'re · cy · cle')
+ assert.equal(phonicsChunks('natural resources'),'nat · u · ral  re · sour · ces')
+ assert.match(phonicsHint('factory'),/fac · to · ry/)
+ assert.ok(phonicsChunks('remember').includes('·'))
+ // 3. Tutor injects grounded phonics anchor for English cards
+ const prompts=[]
+ const engine=tutor(async(url,options)=>{
+  if(url.endsWith('tags'))return Response.json({models:[{name:'qwen2.5:1.5b'}]})
+  prompts.push(JSON.parse(options.body).prompt)
+  return Response.json({response:'把 recycle 拆成 re-cy-cle 来记。'})
+ })
+ await engine.enable(true)
+ engine.ask(['recycle','回收利用'],false)
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.match(prompts[0],/re · cy · cle/)
+})
+
+test('v11: 班级课表自动锁表与下课恢复、离线课节窗口 cwin 下发与临时下课豁免',()=>{
+ // 2026-05-18 is a Monday
+ let now=new Date(2026,4,18,8,0).getTime()
+ const hub=createNetwork(()=>now)
+ const link=(role,device)=>hub.join(hub.issue({role,device}))
+ const teacher=link('teacher'),watchTok=link('student','watch')
+ const watch=(body={})=>hub.exchange(watchTok,{watch:1,...body})
+ let seq=0
+ const send=(tok,action)=>hub.exchange(tok,{id:(++seq).toString(16).padStart(16,'0'),action})
+ send(teacher,{type:'tcSchedule',text:'周一 08:10-08:50 数学\n周一 09:00-09:40 英语'})
+ // 08:00 before class -> unlocked, next class window [490, 530] pushed for offline RTC guard
+ const pre=watch({dial:1})
+ assert.equal(pre.lock,'')
+ assert.deepEqual(pre.cwin,[490,530])
+ // 08:20 during scheduled Math -> auto-locked without manual teacher button!
+ now=new Date(2026,4,18,8,20).getTime()
+ assert.match(watch({dial:1}).lock,/课堂进行中 · 数学/)
+ // Teacher grants early break -> unlocked immediately at 08:25
+ now=new Date(2026,4,18,8,25).getTime()
+ send(teacher,{type:'class',mode:'end'})
+ assert.equal(watch({dial:1}).lock,'')
+ // 09:10 second period English -> auto-locked again!
+ now=new Date(2026,4,18,9,10).getTime()
+ assert.match(watch({dial:1}).lock,/课堂进行中 · 英语/)
+ // 09:45 after bell -> auto-unlocked!
+ now=new Date(2026,4,18,9,45).getTime()
+ assert.equal(watch({dial:1}).lock,'')
+})
+
+test('v11: 亲子共同调节——自主学习微契约守约奖励与屏幕到点礼貌申请延时',()=>{
+ let now=new Date(2026,4,18,16,0).getTime()
+ const hub=createNetwork(()=>now)
+ const link=(role,device)=>hub.join(hub.issue({role,device}))
+ const parent=link('parent'),tablet=link('student','tablet'),watchTok=link('student','watch')
+ const watch=(body={})=>hub.exchange(watchTok,{watch:1,...body})
+ let seq=0
+ const send=(tok,action)=>hub.exchange(tok,{id:(++seq).toString(16).padStart(16,'0'),action})
+ // 1. Student sets pact choice 1 (主动讲 1 道题给家人听) -> completes teachDone on watch -> +10 + 8 = 18 pts
+ send(tablet,{type:'setPact',choice:1})
+ const ver=watch().version
+ assert.equal(watch({dial:1,version:ver,id:'ff00000000000001',action:{type:'teachDone',deck:'earth',row:0}}).accepted,true)
+ const pView=send(parent,{type:'limits',screen:5,sound:60,games:true,create:true}).view
+ assert.equal(pView.people[0].pact.done,true)
+ assert.equal(pView.people[0].sailPoints.total,18)
+ // 2. Exhaust 5-min screen limit (105 ticks * 3s max per tick >= 300s)
+ for(let i=0;i<105;i++){
+  now+=3000
+  hub.exchange(tablet,{active:true})
+ }
+ assert.equal(watch({dial:1}).lock,'今天的屏幕时间已用完')
+ // Student politely requests +10 min even while screen-time-locked (once per day)
+ send(tablet,{type:'requestTime',choice:0})
+ assert.throws(()=>send(tablet,{type:'requestTime',choice:1}))
+ // Parent approves -> watch immediately unlocks and receives warm encouragement!
+ send(parent,{type:'replyTimeRequest',decision:'approve'})
+ const unlocked=watch({dial:1})
+ assert.equal(unlocked.lock,'')
+ assert.match(unlocked.praise[2],/延长 10 分钟/)
+})
+
+test('v11: 五年级数学数感与数量级直觉（缩放陷阱诊断与 AI 讲题锚点）',async()=>{
+ const {magnitudeHint,diagnoseMagnitude}=await import('../../docs/number-sense.js')
+ const {diagnosis}=await import('../../docs/mistake-book.js')
+ const {tutor}=await import('../tutor.mjs')
+ assert.match(magnitudeHint('2.4 × 0.6'),/比 2\.4 小/)
+ assert.match(magnitudeHint('7.5 ÷ 0.5'),/比 7\.5 更大/)
+ assert.match(magnitudeHint('3.8 × 4.2'),/16 附近/)
+ assert.match(diagnoseMagnitude('2.4 × 0.6','1.44','14.4'),/不可能比 2\.4 还大/)
+ assert.match(diagnosis({type:'math',deck:'decimal',row:['2.4 × 0.6','1.44'],response:'14.4'}),/数感自检/)
+ const prompts=[]
+ const engine=tutor(async(url,options)=>{
+  if(url.endsWith('tags'))return Response.json({models:[{name:'qwen2.5:1.5b'}]})
+  prompts.push(JSON.parse(options.body).prompt)
+  return Response.json({response:'0.6 不到 1，乘出来应该比 2.4 小哦。'})
+ })
+ await engine.enable(true)
+ engine.ask(['2.4 × 0.6','1.44'],false,'14.4')
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.match(prompts[0],/数感自检/)
+})

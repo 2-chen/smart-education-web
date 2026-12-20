@@ -1,7 +1,7 @@
 // Only the two fixed demonstration decks are embedded in the watch.
 import {createHash} from 'node:crypto'
 import {pool,nextRow,count,logs,reviewSchedule,today} from '../docs/model.js?v=school2'
-import {blocked,schoolNotices,bulletin,effective,usage} from '../docs/campus.js'
+import {blocked,schoolNotices,bulletin,effective,usage,activeClassLesson,nextClassWindow} from '../docs/campus.js'
 import {pointsState,streakState} from '../docs/reward.js?v=school2'
 const toMin=t=>typeof t==='string'&&/^\d\d:\d\d$/.test(t)?Number(t.slice(0,2))*60+Number(t.slice(3,5)):-1
 export const subjects=[['earth','meaning'],['decimal','times']]
@@ -13,7 +13,10 @@ const apps=p=>subjects.map(([deck,mode])=>{
 export const cards=p=>apps(p).map(a=>pool(a,p).map(row=>row.slice(0,2)))
 export const version=p=>createHash('sha256').update(JSON.stringify(cards(p))).digest('hex').slice(0,16)
 export function watchLock(room,p,now){
- return blocked(room,p,'watch',now)||(room.classTry?'课堂进行中':'')
+ const b=blocked(room,p,'watch',now)
+ if(b)return b
+ const lesson=activeClassLesson(room,p,now)
+ return lesson?('课堂进行中'+(lesson.subject&&lesson.subject!=='同步课堂'?' · '+lesson.subject:'')):''
 }
 // Wire format [deck index, row index, reason]. The watch gets no history.
 export function sprint(p){
@@ -88,6 +91,8 @@ export function watchView(room,p,now,dial=false){
    if(st.days>0||st.freezes>0)view.streak=[st.days,st.lastDay===today()?1:0,st.freezes]
    const cfg=effective(room,p)
    view.policy=[toMin(cfg.bed),toMin(cfg.wake),Math.max(0,cfg.screen*60-usage(p).screen)]
+   const cwin=nextClassWindow(room,p,now)
+   if(cwin)view.cwin=cwin
   }
  }
  if(!lock)view.sprint=sprint(p)

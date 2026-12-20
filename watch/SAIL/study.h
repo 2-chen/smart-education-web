@@ -127,6 +127,61 @@ struct Study {
       if(it->id==id){offlineQueue.erase(it);return;}
     }
   }
+  std::string serializeOfflineQueue()const{
+    std::string out;
+    for(const auto &q:offlineQueue){out+=q.id;out+='\t';out+=q.json;out+='\n';}
+    return out;
+  }
+  void loadOfflineQueue(const std::string &raw){
+    offlineQueue.clear();
+    size_t pos=0;
+    while(pos<raw.size()&&offlineQueue.size()<24){
+      size_t nl=raw.find('\n',pos);
+      if(nl==std::string::npos)nl=raw.size();
+      size_t tab=raw.find('\t',pos);
+      if(tab!=std::string::npos&&tab<nl){
+        std::string id=raw.substr(pos,tab-pos),js=raw.substr(tab+1,nl-tab-1);
+        if(id.size()==16&&!js.empty())offlineQueue.push_back({id,js});
+      }
+      pos=nl+1;
+    }
+  }
+  std::string serializeCustomDeck()const{
+    if(custom.version.empty()||custom.cards.empty())return "";
+    std::string out=custom.version+"\t"+custom.title+"\n";
+    for(const auto &c:custom.cards){
+      out+=c.q+"\t"+c.a+"\t"+c.d1+"\t"+c.d2+"\t"+c.hint+"\n";
+    }
+    return out;
+  }
+  void loadCustomDeck(const std::string &raw){
+    custom=CustomDeck{};
+    size_t nl=raw.find('\n');
+    if(nl==std::string::npos)return;
+    size_t tab=raw.find('\t');
+    if(tab==std::string::npos||tab>=nl)return;
+    custom.version=raw.substr(0,tab);
+    custom.title=raw.substr(tab+1,nl-tab-1);
+    custom.wanted=custom.version;
+    size_t pos=nl+1;
+    while(pos<raw.size()&&custom.cards.size()<16){
+      size_t end=raw.find('\n',pos);
+      if(end==std::string::npos)end=raw.size();
+      std::string line=raw.substr(pos,end-pos);
+      std::string fields[5];int k=0;size_t s=0;
+      for(;k<4;k++){
+        size_t t=line.find('\t',s);
+        if(t==std::string::npos)break;
+        fields[k]=line.substr(s,t-s);s=t+1;
+      }
+      if(k==4){
+        fields[4]=line.substr(s);
+        if(!fields[0].empty()&&!fields[1].empty())custom.cards.push_back({fields[0],fields[1],fields[2],fields[3],fields[4]});
+      }
+      pos=end+1;
+    }
+    if(custom.cards.empty())custom=CustomDeck{};
+  }
   Plan recommendation{};
   int step=0,topic=0;
   std::string explanation;

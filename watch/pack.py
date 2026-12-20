@@ -23,7 +23,7 @@ with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=8) as archive
         archive.write(p,'SAIL-Watch/'+p.resolve().relative_to(here.parent).as_posix())
     for p in Path('docs').rglob('*'):
         if p.is_file() and not p.is_symlink() and not p.name.startswith('.'):include(p)
-    for name in ['sessions.mjs','vendor/qrcode.mjs','vendor/LICENSE-qrcode']:
+    for name in ['sessions.mjs','store.mjs','vendor/qrcode.mjs','vendor/LICENSE-qrcode']:
         include('tools/'+name)
     for name in ['README.md','RESEARCH.md','preview.png','LICENSE-ESP-SR','LICENSE-ES8311','LICENSE-font','vendor/esptool.js',
                  'connect.mjs','tutor.mjs','connect.html','sessions.mjs','watch.mjs','package.json',

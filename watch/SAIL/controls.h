@@ -7,7 +7,7 @@ enum class Action {
   None,Back,Quick,Words,Times,Settings,Network,Silent,Motion,Brightness,
   Update,Clear,Erase,Replace,Speak,Reveal,ChoiceA,ChoiceB,ChoiceC,Flip,
   Miss,Know,Next,Teach,Hint,Repeat,Learn,Center,AI,Guide,Guided,Step,Ask,Example,Help,WakePanel,ToggleWake,Overview,Resume,ReturnDial,
-  Inbox,AckNotice,DoneTask,SeenPraise,FlagTablet,TeachDone,Focus,FocusMin,FocusToggle,FocusReset,CustomDeck,EyeDone
+  Inbox,AckNotice,DoneTask,SeenPraise,FlagTablet,TeachDone,Focus,FocusMin,FocusToggle,FocusReset,CustomDeck,EyeDone,RaiseWake
 };
 
 struct PreferencesUI {
@@ -96,14 +96,31 @@ struct Gesture {
 };
 
 struct PolicyCache {
-  int bedMin=-1,wakeMin=-1,leftScreenSec=2700;
+  int bedMin=-1,wakeMin=-1,leftScreenSec=2700,classStartMin=-1,classEndMin=-1;
   bool known=false;
   bool inBedtime(int secOfDay)const{
     if(bedMin<0||wakeMin<0||secOfDay<0||secOfDay>=86400)return false;
     int m=secOfDay/60;
     return bedMin>wakeMin?(m>=bedMin||m<wakeMin):(m>=bedMin&&m<wakeMin);
   }
+  bool inClassTime(int secOfDay)const{
+    if(classStartMin<0||classEndMin<=classStartMin||secOfDay<0||secOfDay>=86400)return false;
+    int m=secOfDay/60;
+    return m>=classStartMin&&m<classEndMin;
+  }
   bool quotaExhausted()const{return known&&leftScreenSec<=0;}
+};
+
+struct PowerPolicy {
+  static uint32_t pollIntervalMs(bool awake,bool online,bool urgent,int failStreak){
+    if(urgent)return 1400u;
+    if(online)return awake?1500u:12000u;
+    uint32_t backoff=10000u<<(failStreak<0?0:failStreak>3?3:failStreak);
+    return backoff>60000u?60000u:backoff;
+  }
+  static bool lowBatteryGuard(int battery,bool charging){
+    return battery>0&&battery<=15&&!charging;
+  }
 };
 
 // Local wall time, shared by USB sync, pairing service and PCF85063.
