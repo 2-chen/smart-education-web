@@ -4,7 +4,7 @@
 #include <array>
 #include <vector>
 
-enum class Page {Dial, Overview, Inbox, Focus, Custom, Center, WakePanel, Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach, Settings, Network, Switch, Reset, Update};
+enum class Page {Dial, Overview, Inbox, Focus, Custom, EyeRest, Center, WakePanel, Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach, Settings, Network, Switch, Reset, Update};
 struct Card {
   int subject=0,row=0,reason=0;
 };
@@ -106,11 +106,27 @@ struct FocusTimer {
     return true;
   }
 };
+struct QueuedAction {
+  std::string id,json;
+};
 struct Study {
   Page page=Page::Dial,settingParent=Page::Home;
   Journal journal;
   CustomDeck custom;
   FocusTimer focus;
+  std::vector<QueuedAction> offlineQueue;
+  int eyeRestSec=0,lastWrongSlot=0,lastConf=2;
+  void pushOffline(const std::string &id,const std::string &json){
+    if(id.empty()||json.empty())return;
+    for(const auto &q:offlineQueue)if(q.id==id)return;
+    if(offlineQueue.size()>=24)offlineQueue.erase(offlineQueue.begin());
+    offlineQueue.push_back({id,json});
+  }
+  void ackOffline(const std::string &id){
+    for(auto it=offlineQueue.begin();it!=offlineQueue.end();++it){
+      if(it->id==id){offlineQueue.erase(it);return;}
+    }
+  }
   Plan recommendation{};
   int step=0,topic=0;
   std::string explanation;
@@ -223,7 +239,7 @@ struct Study {
     if(quick){
       Card card=correcting()?retry[retried]:round[done];
       subject=card.subject;row=card.row;reason=card.reason;
-      heard=revealed=flagged=false;selected=-1;
+      heard=revealed=flagged=false;selected=-1;lastWrongSlot=0;
       unsigned pos=seed%3,step=1+(seed/3)%2;
       seed=seed/6;
       for(unsigned i=0;i<3;i++)order[i]=(pos+i*step)%3;
@@ -244,6 +260,7 @@ struct Study {
   void choose(int i,const std::string &id){
     if(!quick||page!=Page::Question||!pending.empty()||i<0||i>=3||(!subject&&!heard&&!revealed))return;
     selected=order[i];
+    lastWrongSlot=selected==0?0:selected;
     page=Page::Answer;
     grade(selected==0,id);
   }

@@ -13,18 +13,22 @@
 #include "watch_update.h"
 #include "generatedVoice.h"
 #include "wake.h"
+#include "imu.h"
 
 Arduino_ESP32QSPI bus(12,11,4,5,6,7);
 Arduino_CO5300 display(&bus,8,0,410,502,22,0,0,0);
 I2SClass audio;
 WakeListener listener;
+ImuWake imu;
 bool touching=false;
 WatchNetwork host;
 WirelessUpdate updater;
 Study study;
 Face face{};
 bool dirty=true,awake=true,audioReady=false;
-uint32_t lastTap=0,lastFocusTick=0;
+uint32_t lastTap=0,lastFocusTick=0,lastEyeTick=0,lastBtnEdge=0,questionAt=0;
+int activeScreenSec=0;
+bool lastBtnState=HIGH;
 
 uint16_t *spare=nullptr;
 int slide=0;
@@ -114,29 +118,34 @@ void activate(Action a){
   if(a==Action::Update)updater.start(study,face);
   else if(a==Action::Back&&old==Page::Update)updater.stop(study,face);
   else if(a==Action::Erase)host.reset();
-  else if(a==Action::Miss||a==Action::Know)host.submit(study,face,a==Action::Know);
+  else if(a==Action::Miss||a==Action::Know){
+    study.lastConf=a==Action::Know?(millis()-questionAt>8000?1:2):0;
+    host.submit(study,face,a==Action::Know);
+  }
   else if(a==Action::FlagTablet){
-    if(study.page==Page::Custom)host.enqueue(String("{\"type\":\"flag\",\"deck\":\"custom\",\"row\":")+study.custom.index+"}");
-    else host.enqueue(String("{\"type\":\"flag\",\"deck\":\"")+(study.subject?"decimal":"earth")+"\",\"row\":"+study.row+"}");
+    if(study.page==Page::Custom)host.enqueue(study,face,String("{\"type\":\"flag\",\"deck\":\"custom\",\"row\":")+study.custom.index+"}");
+    else host.enqueue(study,face,String("{\"type\":\"flag\",\"deck\":\"")+(study.subject?"decimal":"earth")+"\",\"row\":"+study.row+"}");
     face.navigate(study,a,esp_random());
   }else if(a==Action::TeachDone){
-    host.enqueue(String("{\"type\":\"teachDone\",\"deck\":\"")+(study.subject?"decimal":"earth")+"\",\"row\":"+study.row+"}");
+    host.enqueue(study,face,String("{\"type\":\"teachDone\",\"deck\":\"")+(study.subject?"decimal":"earth")+"\",\"row\":"+study.row+"}");
     face.navigate(study,a,esp_random());
   }else if(a==Action::AckNotice&&!face.noticeId.empty()){
-    host.enqueue(String("{\"type\":\"ackNotice\",\"id\":\"")+face.noticeId.c_str()+"\"}");
+    host.enqueue(study,face,String("{\"type\":\"ackNotice\",\"id\":\"")+face.noticeId.c_str()+"\"}");
     face.navigate(study,a,esp_random());
   }else if(a==Action::DoneTask&&!face.taskId.empty()){
-    host.enqueue(String("{\"type\":\"done\",\"id\":\"")+face.taskId.c_str()+"\",\"done\":true}");
+    host.enqueue(study,face,String("{\"type\":\"done\",\"id\":\"")+face.taskId.c_str()+"\",\"done\":true}");
     face.navigate(study,a,esp_random());
   }else if(a==Action::SeenPraise&&!face.praiseId.empty()){
-    host.enqueue(String("{\"type\":\"seenPraise\",\"id\":\"")+face.praiseId.c_str()+"\"}");
+    host.enqueue(study,face,String("{\"type\":\"seenPraise\",\"id\":\"")+face.praiseId.c_str()+"\"}");
     face.navigate(study,a,esp_random());
   }else if(a>=Action::ChoiceA&&a<=Action::ChoiceC){
     if(study.page==Page::Custom){
       study.custom.pick(int(a)-int(Action::ChoiceA));
-      host.enqueue(String("{\"type\":\"customAttempt\",\"deckVer\":\"")+study.custom.version.c_str()+"\",\"index\":"+study.custom.index+",\"ok\":"+(study.custom.correct?"true":"false")+"}");
+      host.enqueue(study,face,String("{\"type\":\"customAttempt\",\"deckVer\":\"")+study.custom.version.c_str()+"\",\"index\":"+study.custom.index+",\"ok\":"+(study.custom.correct?"true":"false")+"}");
     }else{
       if(!study.subject&&face.quiet())study.revealed=true;
+      bool willBeOk=study.order[int(a)-int(Action::ChoiceA)]==0;
+      study.lastConf=!willBeOk?0:(study.assisted||millis()-questionAt>8000)?1:2;
       host.submit(study,face,int(a)-int(Action::ChoiceA));
     }
   }else{
@@ -146,6 +155,7 @@ void activate(Action a){
       host.saveUI(face);
       if(a==Action::Brightness)display.setBrightness(face.prefs.brightness());
     }
+    if(old!=study.page&&study.page==Page::Question)questionAt=millis();
     if(old!=study.page&&study.pending.empty()){
       slide=a==Action::Overview||(a==Action::Back&&old!=Page::Overview)?-1:1;
       if(a==Action::Learn||(old==Page::Center&&study.page==Page::Dial))slide=2;
@@ -206,6 +216,7 @@ void setup(){
   Serial.setRxBufferSize(1024);
   Serial.begin(115200);
   pinMode(46,OUTPUT);digitalWrite(46,LOW);
+  pinMode(0,INPUT_PULLUP);
   face.pixels=(uint16_t*)ps_malloc(Face::W*Face::H*2);
   if(!face.pixels||!display.begin()){
     while(true){Serial.println("SAIL: check OPI PSRAM and CO5300");delay(2000);}
@@ -216,6 +227,7 @@ void setup(){
   Wire.beginTransmission(0x38);Wire.write(0xA5);Wire.write(0x01);
   if(Wire.endTransmission())Serial.println("SAIL: FT3168 not found");
   host.begin(study,face);
+  imu.begin();
   display.setBrightness(face.prefs.brightness());
   face.sound=audioReady=startAudio();paint();
   if(!audioReady)Serial.println("SAIL: ES8311 not ready");
@@ -247,7 +259,28 @@ void checkWake(){
   if(next!=face.mic){face.mic=next;dirty=true;}
 }
 
+void checkButton(){
+  bool state=digitalRead(0);
+  if(state!=lastBtnState&&millis()-lastBtnEdge>=40){
+    lastBtnEdge=millis();
+    lastBtnState=state;
+    if(state==LOW&&study.page!=Page::Update){
+      if(!awake){
+        paint();display.setBrightness(face.prefs.brightness());awake=true;lastTap=millis();
+      }else if(study.page==Page::Dial){
+        display.setBrightness(0);awake=false;
+      }else if(study.pending.empty()){
+        study.asking=false;study.leave();study.page=Page::Dial;dirty=true;lastTap=millis();
+      }
+    }
+  }
+}
+
 void loop(){
+  checkButton();
+  if(!awake&&face.prefs.raiseWake&&study.page!=Page::Update&&imu.pollRaise(millis())){
+    paint();display.setBrightness(face.prefs.brightness());awake=true;lastTap=millis();
+  }
   touch();
   if(study.page==Page::Update){
     dirty|=updater.tick(study,face,paint);lastTap=millis();
@@ -258,12 +291,29 @@ void loop(){
         dirty=true;
         if(study.focus.finished&&!study.focus.reported){
           study.focus.reported=true;
-          host.enqueue(String("{\"type\":\"focus\",\"minutes\":")+study.focus.minutes+"}");
+          host.enqueue(study,face,String("{\"type\":\"focus\",\"minutes\":")+study.focus.minutes+"}");
           if(!awake){paint();display.setBrightness(face.prefs.brightness());awake=true;lastTap=millis();}
         }
       }
     }else if(!study.focus.running){lastFocusTick=millis();}
-    if(awake&&!study.focus.running&&millis()-lastTap>=60000){
+    if(millis()-lastEyeTick>=1000){
+      lastEyeTick=millis();
+      if(study.page==Page::EyeRest&&study.eyeRestSec>0){
+        study.eyeRestSec--;dirty=true;
+      }else if(awake&&study.practicing()&&!face.blocked()){
+        if(face.portableOffline()&&face.policy.known&&face.policy.leftScreenSec>0)face.policy.leftScreenSec--;
+        if(++activeScreenSec>=600&&study.pending.empty()){
+          activeScreenSec=0;
+          study.leave();
+          study.eyeRestSec=20;
+          study.page=Page::EyeRest;
+          dirty=true;
+        }
+      }else if(!awake&&activeScreenSec>0){
+        activeScreenSec=std::max(0,activeScreenSec-5);
+      }
+    }
+    if(awake&&!study.focus.running&&study.page!=Page::EyeRest&&millis()-lastTap>=60000){
       display.setBrightness(0);awake=false;
       if(study.pending.empty()){
         study.asking=false;

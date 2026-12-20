@@ -1,7 +1,7 @@
 import key from './teacher-key.js?v=school2'
 import {today} from './model.js?v=school2'
 
-export const initialSeconds=600,maxBonus=600,pointsPerReward=30,rewardMinutes=5,maxDailyPoints=60
+export const initialSeconds=600,maxBonus=600,pointsPerReward=30,rewardMinutes=5,maxDailyPoints=60,freezeCost=20,maxFreezes=2
 export function daily(p){
  if(p.play?.day!==today())p.play={day:today(),used:0,bonus:0,claimed:[],solved:0,chessBest:null}
  return p.play
@@ -25,6 +25,45 @@ export function redeemPoints(p){
  s.total-=pointsPerReward
  d.bonus+=rewardMinutes*60
  return rewardMinutes
+}
+function dayGap(a,b){
+ if(!a||!b)return 999
+ return Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000)
+}
+function prevDay(day){
+ return new Date(Date.parse(day+'T00:00:00Z')-86400000).toISOString().slice(0,10)
+}
+export function streakState(p,day=today()){
+ if(!p.streak||typeof p.streak.days!=='number')p.streak={days:0,lastDay:'',freezes:1,shieldedDay:''}
+ const st=p.streak
+ if(st.lastDay){
+  const gap=dayGap(st.lastDay,day)
+  if(gap===2&&st.freezes>0){
+   st.freezes--
+   st.lastDay=prevDay(day)
+   st.shieldedDay=day
+  }else if(gap>1){
+   st.days=0
+  }
+ }
+ return st
+}
+export function touchStreak(p,day=today()){
+ const st=streakState(p,day)
+ if(st.lastDay===day)return st
+ const gap=dayGap(st.lastDay,day)
+ st.days=gap===1?st.days+1:1
+ st.lastDay=day
+ if(st.days>0&&st.days%3===0&&st.freezes<maxFreezes)st.freezes++
+ return st
+}
+export function buyFreeze(p){
+ const s=pointsState(p),st=streakState(p)
+ if(st.freezes>=maxFreezes)throw Error('护航冻结卡已满（最多持有 '+maxFreezes+' 张）。')
+ if(s.total<freezeCost)throw Error('航海积分不足，需要 '+freezeCost+' 积分兑换护航卡。')
+ s.total-=freezeCost
+ st.freezes++
+ return st.freezes
 }
 export const timeLeft=p=>Math.max(0,initialSeconds+daily(p).bonus-daily(p).used)
 export const clock=n=>[Math.floor(n/60),n%60].map(i=>String(i).padStart(2,'0')).join(':')

@@ -161,4 +161,31 @@ int main(){
   s.custom.pick(0);draw();
   assert(voiceCommand(1,.95f)==1&&voiceCommand(5,.92f)==5&&voiceCommand(2,.5f)==0&&voiceCommand(6,.99f)==0);
   s.page=Page::Question;assert(canVoiceCommand(s,true,false,false));
+  // v7 offline-first policy, queue, streak and eye-rest checks
+  PolicyCache pol{21*60+30,7*60,1200,true};
+  assert(pol.inBedtime(22*3600)&&pol.inBedtime(6*3600)&&!pol.inBedtime(15*3600));
+  f.paired=true;f.online=false;f.lock="";f.offlineReady=true;f.policy=pol;f.calendar={20260520,15*3600};
+  assert(f.portableOffline()&&!f.blocked());
+  f.calendar={20260520,22*3600};
+  assert(!f.portableOffline()&&f.blocked());
+  f.policy.leftScreenSec=0;f.calendar={20260520,15*3600};
+  assert(f.policy.quotaExhausted()&&f.blocked());
+  s.pushOffline("0000000000000001","{\"type\":\"focus\",\"minutes\":10}");
+  s.pushOffline("0000000000000001","{\"type\":\"focus\",\"minutes\":10}");
+  assert(s.offlineQueue.size()==1);
+  s.ackOffline("0000000000000001");assert(s.offlineQueue.empty());
+  s.page=Page::EyeRest;s.eyeRestSec=10;f.offlineReady=false;f.paired=false;draw();
+  s.eyeRestSec=0;draw();assert(f.contains(A::EyeDone));
+  // v8 Raise-to-Wake IMU detector & raiseWake preference persistence
+  RaiseDetector rd;
+  assert(!rd.update(0.f,0.f,1.0f,100)); // Flat resting never triggers
+  assert(!rd.update(0.f,0.8f,0.2f,300)); // Arm lowered -> armed
+  assert(rd.update(0.1f,0.2f,0.92f,500)); // Wrist raised -> wakes!
+  assert(!rd.update(0.f,0.8f,0.2f,700)); // Re-armed during cooldown
+  assert(!rd.update(0.1f,0.2f,0.92f,1000)); // Still inside 1200ms cooldown
+  assert(!rd.update(0.f,0.8f,0.2f,1800));
+  assert(rd.update(0.1f,0.2f,0.92f,2000)); // Cooldown elapsed -> wakes!
+  PreferencesUI pui;pui.raiseWake=false;pui.light=2;pui.silent=true;
+  PreferencesUI pui2;pui2.load(pui.packed());
+  assert(!pui2.raiseWake&&pui2.light==2&&pui2.silent);
 }

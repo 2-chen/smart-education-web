@@ -1,6 +1,6 @@
 import {Chess} from './vendor/chess.js'
 import {btn,esc,icon} from './ui.js'
-import {daily,timeLeft,clock,redeem,pointsState,redeemPoints,pointsPerReward,rewardMinutes} from './reward.js?v=school2'
+import {daily,timeLeft,clock,redeem,pointsState,redeemPoints,pointsPerReward,rewardMinutes,streakState,buyFreeze,freezeCost,maxFreezes} from './reward.js?v=school2'
 import {today} from './model.js?v=school2'
 import {nickname} from './recipes.js?v=school2'
 
@@ -33,7 +33,7 @@ function reply(chess){
  })
  return options.sort((a,b)=>b.score-a.score)[0]?.m
 }
-export function games({person,people,save,render,modal,toast,onRedeemPoints}){
+export function games({person,people,save,render,modal,toast,onRedeemPoints,onBuyFreeze}){
  let active='',rank='solved',running=false,last,interval,computer,chess,selected='',promote=null
  let nums=[],stack=[],index=-1,op=-1,solution=false,notice=''
  const time=()=>timeLeft(person())
@@ -107,8 +107,8 @@ export function games({person,people,save,render,modal,toast,onRedeemPoints}){
   const header=`<div class="title playHead"><h1>${title}</h1><span>${icon('timer')} 今日剩余 <b id="remaining">${clock(time())}</b></span></div>`
   if(active)return header+`<section class="panel playArea">${!running&&!finished?`<h2>${time()?'已暂停':'今天的益智时间用完了'}</h2><p>先休息一下，学习应用仍然可以使用。</p>${time()?btn('game-resume','继续','primary'):''}`:active==='chess'?showChess():showNumbers()}
    <div class="title gameFoot">${btn('game-back',icon('arrow-left',16)+'返回乐园','text')}${running?btn('game-pause','暂停','soft'):''}</div></section>`
-  const pts=pointsState(person()).total
-  return header+`<div class="title playQuota"><small>每天 10 分钟 · 奖励 ${d.bonus/60} 分钟 · 航海积分 ${pts} 分</small><div class="bookButtons">${btn('game-points','用 '+pointsPerReward+' 积分换 '+rewardMinutes+' 分钟',pts>=pointsPerReward?'primary':'soft')}${btn('game-reward','领取老师奖励','soft')}</div></div>
+  const pts=pointsState(person()).total,st=streakState(person())
+  return header+`<div class="title playQuota"><small>每天 10 分钟 · 奖励 ${d.bonus/60} 分钟 · 航海积分 ${pts} 分 · 连续 ${st.days} 天（护航卡 ${st.freezes}/${maxFreezes}）</small><div class="bookButtons">${btn('game-points','用 '+pointsPerReward+' 积分换 '+rewardMinutes+' 分钟',pts>=pointsPerReward?'primary':'soft')}${st.freezes<maxFreezes?btn('game-freeze',freezeCost+' 积分换护航卡','soft'):''}${btn('game-reward','领取老师奖励','soft')}</div></div>
   <div class="cards playCards">${btn('game-start:chess',icon('chess-knight',76)+'<strong>国际象棋</strong><span>执白对弈 · 练习观察和推理</span><b>'+(person().chessMoves?.length?'回到棋局':'开始对弈')+' →</b>','chessTile')}
   ${btn('game-start:24','<i>24</i><strong>24 点</strong><span>四则运算 · 今天已解开 '+d.solved+' / 3 题</span><b>'+(d.solved>=3?'今日已完成':'试一试 →')+'</b>','sumTile')}</div>${leaderboard()}`
  }
@@ -153,6 +153,12 @@ export function games({person,people,save,render,modal,toast,onRedeemPoints}){
   if(k==='points'){
    if(onRedeemPoints)return onRedeemPoints()
    try{const mins=redeemPoints(person());save();render();toast('已用 '+pointsPerReward+' 航海积分兑换 '+mins+' 分钟益智时长！')}
+   catch(error){toast(error.message)}
+   return
+  }
+  if(k==='freeze'){
+   if(onBuyFreeze)return onBuyFreeze()
+   try{const n=buyFreeze(person());save();render();toast('已兑换护航冻结卡（当前 '+n+' 张），偶有忙碌也能保住连胜。')}
    catch(error){toast(error.message)}
    return
   }

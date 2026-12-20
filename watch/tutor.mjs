@@ -16,16 +16,20 @@ export function tutor(send=fetch){
   }catch{enabled=false}
   return enabled
  }
- function ask([q,answer],example){
+ function ask([q,answer],example,wrongAnswer=''){
   if(!enabled)return ''
-  const key=JSON.stringify([q,answer,example])
+  const key=JSON.stringify([q,answer,example,wrongAnswer])
   if(cache.has(key))return cache.get(key)
   if(pending)return '小帆正在忙，请稍后再试。'
   const task=new AbortController()
   pending=task
   cache.set(key,'')
-  const prompt='你是小学老师。题目「'+q+'」，标准答案「'+answer+'」。'+
-   (example?'用一个日常例子说明。':'用简单的话解释思路，先给线索。')+
+  const guidance=example
+   ?'用一个日常例子说明。'
+   :wrongAnswer
+    ?'学生刚才错选了「'+wrongAnswer+'」。不要直接批评或只给结论，用一句温柔的反问或对比点破误区，引导孩子自己想通。'
+    :'用简单的话解释思路，先给线索。'
+  const prompt='你是小学老师。题目「'+q+'」，标准答案「'+answer+'」。'+guidance+
    '用简体中文，少于50个字。只输出讲解，不使用标题、表情或网址。'
   // Do not hold up the watch heartbeat, pause checks or answer submissions.
   send(endpoint+'generate',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},

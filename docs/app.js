@@ -15,7 +15,7 @@ import {scanForm,scan,local,mistakeForm,readPaperText,addMistakes} from './captu
 import {readFile} from './importer.js?v=school2'
 import {settings,darkView,audioActions,disposeRecording,recordModal} from './listen.js?v=studio1'
 import {games} from './games.js?v=school2'
-import {awardPoints} from './reward.js?v=school2'
+import {awardPoints,touchStreak,streakState,pointsState} from './reward.js?v=school2'
 import {book,entries,practiceApp,familyModal,report,exportReport,receive} from './mistake-book.js?v=studio1'
 import {setup,commons,planet,publishForm,details,shareLink,ideas} from './commons.js?v=school2'
 import {unique,output,focusOptions,scenes,contexts,planText,recipe,createLocal,priorityRows,titleOf,snapshot,unpack} from './recipes.js?v=school2'
@@ -67,12 +67,14 @@ for(const person of state.people){
  }
 }
 setup(state)
-let companion=false,focusDuration=300,remaining=300,focusEnd=0,focusInterval
+let companion=false,watchTab='study',focusDuration=300,remaining=300,focusEnd=0,focusInterval
 let p=state.people[state.index], timer, draft, original, session, device='tablet', page='home', playback, speechTimer
 const save=()=>{if(live||leavingDemo)return;try{localStorage.setItem(key,JSON.stringify(state))}catch{toast('浏览器存储不可用，刷新后本次修改会丢失。')}}
 function toast(s){const el=$('#toast');(dialog.open?dialog:document.body).append(el);clearTimeout(timer);el.textContent=s;el.classList.add('visible');timer=setTimeout(()=>el.classList.remove('visible'),3200)}
 save()
-const club=games({person:()=>p,people:()=>state.people,save,render,modal,toast,onRedeemPoints:live?()=>live.send({type:'redeemPoints'}).then(msg=>toast(msg||'已兑换 5 分钟益智时长！')).catch(e=>toast(e.message)):null})
+const club=games({person:()=>p,people:()=>state.people,save,render,modal,toast,
+ onRedeemPoints:live?()=>live.send({type:'redeemPoints'}).then(msg=>toast(msg||'已兑换 5 分钟益智时长！')).catch(e=>toast(e.message)):null,
+ onBuyFreeze:live?()=>live.send({type:'buyFreeze'}).then(msg=>toast(msg||'已兑换 1 张护航冻结卡！')).catch(e=>toast(e.message)):null})
 const get=id=>p.apps.find(a=>a.id===id)
 const deck=a=>decks[a.deck]||p.decks[a.deck]
 const devices={tablet:['tablet','平板'],watch:['watch','手表'],audio:['headphones','耳机'],bear:['paw-print','玩偶音响']}
@@ -108,7 +110,9 @@ function notices(){
  const pending=p.tasks?.filter(t=>t.from&&!t.done&&t.day===today()).length
  const pr=(p.praises||[]).find(x=>!x.seen)
  const flags=(p.watchFlags||[]).filter(f=>!f.resolved)
+ const st=streakState(p)
  return (pr?'<div class="cpNotice"><b>'+(pr.from==='teacher'?'老师':'家长')+'点赞鼓励：'+esc(pr.text)+'</b>'+btn('seenPraise:'+pr.id,'开心收下','soft')+'</div>':'')+
+  (st.shieldedDay===today()?'<div class="cpNotice"><b>护航冻结卡已帮你保住 '+st.days+' 天连胜</b><span>今天完成任意学习即可继续远航，剩余 '+st.freezes+' 张护航卡。</span></div>':'')+
   (flags.length?'<div class="cpNotice"><b>从手表带回 '+flags.length+' 道卡壳题</b><span>'+esc(flags.slice(0,2).map(f=>f.label).join('、'))+'</span>'+btn('page:book','去平板深挖','soft')+'</div>':'')+
   (note?'<div class="cpNotice"><b>'+bulletin[note.topic][0]+'</b><span>'+bulletin[note.topic][1]+'</span>'+(p.ack?.includes(note.id)?'':btn('ackNotice:'+note.id,'收到','text'))+'</div>':'')+
   (pending?'<div class="cpNotice"><b>今天有 '+pending+' 项家校任务</b>'+btn('page:plan','查看学习计划','text')+'</div>':'')
@@ -343,7 +347,7 @@ function answer(value){
   const fixed=session.fix?.list[session.done-1]
   const origin=fixed?.external?{external:true,studio:fixed.studio,course:fixed.course,skill:fixed.skill}:{}
   record(p,a,session.row,ok,self?'self':a.mode,false,{...origin,at:Date.now(),device,usedHint:!!session.usedHint,partial,completedOK:session.allCorrect,activity:a.mode,subject:a.type,response})
-  if(!live&&ok&&!partial)awardPoints(p,2)
+  if(!live&&!partial){touchStreak(p);if(ok)awardPoints(p,2)}
   if(live){
    const row=['decimal','earth'].includes(a.deck)?pool(a,p).findIndex(r=>r[0]===session.row[0]&&r[1]===session.row[1]):-1
    if(row>=0)syncStudent({type:'attempt',deck:a.deck,mode:a.mode,ok,hint:!!session.usedHint,row,partial,completedOK:session.allCorrect,self})
@@ -420,24 +424,41 @@ function chooser(){
  return `<select aria-label="切换学习应用" id="choose">${select(Object.fromEntries(p.apps.map(a=>[a.id,a.name])),active().id)}</select>`
 }
 function watch(){
- if(!session)return ''
- const a=active(),{row,reveal,done,limit,result,end}=session
- const q=a.type==='words'&&session.mode==='spell'?row[1]:row[0]
- const reply=q===row[1]?row[0]:row[1]
+ if(!session&&watchTab==='study')return ''
  const clock=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
  const pr=(p.praises||[]).find(x=>!x.seen)
  const note=schoolNotices(state).find(n=>!p.ack?.includes(n.id))
+ const task=(p.tasks||[]).find(t=>t.day===today()&&t.from&&!t.done)
+ const st=streakState(p),pts=pointsState(p).total
+ const inboxCount=Number(!!pr)+Number(!!note)+Number(!!task)
+ let faceBody=''
+ if(watchTab==='focus'){
+  faceBody=`<div class="title"><span>专注计时</span><b>${clock}</b></div><strong id="clock">${focusClock()}</strong><div>${focusEnd?'专心学习中…':'完成后累加积分'}</div>${btn('focus',focusEnd?'暂停':'开始专注','primary')}`
+ }else if(watchTab==='inbox'){
+  faceBody=`<div class="title"><span>家校动态</span><b>${clock}</b></div><strong>${pr?esc(pr.text):task?esc(task.name.replace(/^(老师|家长) · /,'')):note?esc(bulletin[note.topic][0]):'暂无新消息'}</strong><div>${pr?(pr.from==='teacher'?'老师':'家长')+'点赞鼓励':task?'今日家校任务':note?'校园通知':'连航 '+st.days+' 天 · '+pts+' 分'}</div>${pr?btn('seenPraise:'+pr.id,'开心收下','primary'):task?btn('toggleTask:'+task.id,'标记完成','primary'):note?btn('ackNotice:'+note.id,'确认收到','primary'):btn('watchTab:study','去练题','soft')}`
+ }else{
+  const a=active(),{row,reveal,done,limit,result,end}=session
+  const q=a.type==='words'&&session.mode==='spell'?row[1]:row[0]
+  const reply=q===row[1]?row[0]:row[1]
+  faceBody=end?`<div class="finish"><h2>本轮完成</h2><p>答对 ${session.right} / ${session.done} 题</p>${btn('watchTeach','讲给家人听 · 我讲完啦','primary')}${btn('restart','再练一组','soft')}</div>`:`
+  <div class="title"><span>${done} / ${limit}</span><b>${clock}</b></div>
+  <strong>${esc(q)}</strong>
+  ${reveal||result!==null?`<div>${esc(reply)}</div>`:ib('read','volume-2','朗读')}
+  ${result!==null?btn('next',result?'正确 · 继续':'待复习 · 继续','primary'):reveal?grades():btn('reveal','查看答案','primary')}`
+ }
  return `<div class="remote">${exit()}<div class="instrument">
- <div class="strap"><div class="watch"><div class="watchFace">${end?`<div class="finish"><h2>本轮完成</h2><p>答对 ${session.right} / ${session.done} 题</p>${btn('watchTeach','讲给家人听 · 我讲完啦','primary')}${btn('restart','再练一组','soft')}</div>`:`
- <div class="title"><span>${done} / ${limit}</span><b>${clock}</b></div>
- <strong>${esc(q)}</strong>
- ${reveal||result!==null?`<div>${esc(reply)}</div>`:ib('read','volume-2','朗读')}
- ${result!==null?btn('next',result?'正确 · 继续':'待复习 · 继续','primary'):reveal?grades():btn('reveal','查看答案','primary')}`}</div></div></div>
- </div><div class="deviceInfo"><div class="date">${icon('watch')} 手表预览</div><h1>抬腕复习</h1><p>想好答案再翻卡。${session.preview?'试用不计入进度。':'自评结果计入今日进度。'}</p>
+ <div class="strap"><div class="watch"><div class="watchFace">${faceBody}</div></div></div>
+ </div><div class="deviceInfo"><div class="date">${icon('watch')} 手表联动工作台 · 连航 ${st.days} 天 · 积分 ${pts}</div>
+ <div class="tabs companion">${btn('watchTab:study','腕上复习',watchTab==='study'?'soft':'')}${btn('watchTab:focus','腕上专注',watchTab==='focus'?'soft':'')}${btn('watchTab:inbox','家校动态'+(inboxCount?' ('+inboxCount+')':''),watchTab==='inbox'?'soft':'')}</div>
+ ${watchTab==='focus'?quiet():watchTab==='inbox'?`<h1>家校与班级动态</h1>
  ${pr?`<div class="cpNotice"><b>${pr.from==='teacher'?'老师':'家长'}点赞：${esc(pr.text)}</b>${btn('seenPraise:'+pr.id,'收下','soft')}</div>`:''}
- ${note?`<div class="cpNotice"><b>${bulletin[note.topic][0]}</b>${btn('ackNotice:'+note.id,'确认收到','soft')}</div>`:''}
+ ${task?`<div class="cpNotice"><b>${esc(task.name)}</b>${btn('toggleTask:'+task.id,'标记完成','soft')}</div>`:''}
+ ${note?`<div class="cpNotice"><b>${bulletin[note.topic][0]}</b><span>${bulletin[note.topic][1]}</span>${btn('ackNotice:'+note.id,'确认收到','soft')}</div>`:''}
+ ${!inboxCount?'<p>老师任务、校园通知和家长点赞会实时同步到这里。</p>':''}`:
+ `<h1>抬腕复习</h1><p>想好答案再翻卡。${session.preview?'试用不计入进度。':'自评结果计入今日进度，卡壳可一键留到平板。'}</p>
  ${chooser()}
- <div class="actions">${!end&&!session.preview?btn('watchFlag',icon('book-marked',16)+'留到平板深挖','soft'):''}${p.watchDeck?.cards?.length?btn('watchCustom',icon('sparkles',16)+'练我的小工具（'+esc(p.watchDeck.title)+'）','soft'):''}${live?'':btn('device:tablet','在平板上继续'+icon('arrow-right',17),'text')}</div></div></div>`
+ <div class="actions">${!session.end&&!session.preview?btn('watchFlag',icon('book-marked',16)+'留到平板深挖','soft'):''}${p.watchDeck?.cards?.length?btn('watchCustom',icon('sparkles',16)+(p.watchDeck.fromTeacher?'老师推题：':'我的小工具：')+esc(p.watchDeck.title),'soft'):''}${live?'':btn('device:tablet','在平板上继续'+icon('arrow-right',17),'text')}</div>`}
+ </div></div>`
 }
 const reader=narrator(()=>p,toast,()=>{
  clearTimeout(speechTimer);playback=null
@@ -740,7 +761,7 @@ function updateFromHub(view,restore,action){
    const next=people[0]
    p.logs=[...next.logs,...p.logs.filter(l=>l.localOnly||l.studio||l.external)]
    p.tasks=[...next.tasks||[],...p.tasks?.filter(t=>!t.from)||[]]
-   for(const key of ['responses','focus','listens','family','usage','ack','watchFlags','teachLogs','praises','watchDeck','sailPoints','play'])if(next[key]!==undefined)p[key]=next[key]
+   for(const key of ['responses','focus','listens','family','usage','ack','watchFlags','teachLogs','praises','watchDeck','sailPoints','streak','play'])if(next[key]!==undefined)p[key]=next[key]
   }else if(people){
    people.forEach((kid,i)=>Object.assign(state.people[i],kid))
   }
@@ -1108,6 +1129,7 @@ function handle(action,id){
    }
    toast('已记录「讲给家人听」！家人可在家长端点赞鼓励。');break
   }
+  case 'watchTab':stopFocus();watchTab=id;render();break
   case 'watchCustom':{
    if(!p.watchDeck?.cards?.length)return toast('还没有同步到手表的小工具，先在 SAIL Studio 生成并同步吧。')
    const customApp=makeApp('cards',{id:'watch-custom',name:p.watchDeck.title,deck:'watch-custom',mode:'flip',goal:p.watchDeck.cards.length})

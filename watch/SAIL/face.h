@@ -149,12 +149,16 @@ struct Face : Controls {
     if(!detail.empty())label(detail,61,23,muted,333,84);
   }
   Calendar calendar;
-  int battery=-1,goal=14,flagCount=0,sailPoints=0;
-  bool charging=false,model=false;
+  PolicyCache policy;
+  int battery=-1,goal=14,flagCount=0,sailPoints=0,streakDays=0,streakFreezes=0;
+  bool charging=false,model=false,streakToday=false,offlineReady=false;
   Text noticeId,noticeTitle,noticeBody;
   Text taskId,taskFrom,taskTitle;
   Text praiseId,praiseFrom,praiseText;
   bool hasInbox()const{return !praiseId.empty()||!noticeId.empty()||!taskId.empty();}
+  bool portableOffline()const{
+    return paired&&!online&&offlineReady&&lock.empty()&&!policy.inBedtime(calendar.valid()?calendar.seconds:-1)&&!policy.quotaExhausted();
+  }
   void orbAt(int y,bool small){
     int w=small?82:196;
     const auto *art=small?miniOrb:orb;
@@ -183,7 +187,8 @@ struct Face : Controls {
     Text day=calendar.valid()?std::to_string(date/100%100)+"月"+std::to_string(date%100)+"日 周"+days[calendar.weekday()]:"请用 USB 校时";
     label(day,47,23,ink,134,184);
     charge(316,47);
-    int x=72;
+    int shift=calendar.valid()?((calendar.seconds/60)%5-2):0;
+    int x=72+shift;
     for(char ch:time){
       int index=ch==':'?10:ch=='-'?11:ch-'0';
       int advance=ch==':'?30:59;
@@ -247,7 +252,11 @@ struct Face : Controls {
     else label(known?std::to_string(100*done/goal)+"%":"--",189,38,mint,113,104);
     label(calendar.valid()?"今日进度":"本次进度",141,23,mint,274);
     label(known?std::to_string(done)+" / "+std::to_string(goal):"--",188,38,white,274,168);
-    label(!known?"等待同步":complete?"目标达成":"还差 "+std::to_string(goal-done)+" 题",235,23,ink,274);
+    Text sub=!known?"等待同步":complete?"目标达成":"还差 "+std::to_string(goal-done)+" 题";
+    if(streakDays>0&&!complete)sub="连航 "+std::to_string(streakDays)+" 天 · "+sub;
+    else if(streakDays>0&&complete)sub="连航 "+std::to_string(streakDays)+" 天 · 目标达成";
+    if(!s.offlineQueue.empty())sub="离线待传 "+std::to_string(s.offlineQueue.size())+" 条";
+    label(sub,235,23,ink,274,176);
     tile(205,377,364,180,42,0x211e37);
     bool ready=!paired||s.available;
     bool rest=complete&&!resume;
@@ -440,6 +449,15 @@ struct Face : Controls {
     }
     button(A::FocusToggle,f.finished?"再来一次":f.running?"暂停":"开始专注",422,190,accent,126,72);
     button(A::FocusReset,"重置",422,124,soft,302,72);
+  }
+  void eyeRest(const Study &s){
+    top("护眼休息");
+    disc(205,176,58,0x112d2a);
+    label(s.eyeRestSec>0?std::to_string(s.eyeRestSec)+"s":"OK",176,38,mint);
+    label("小屏已连续使用 10 分钟",268,29,white,205,350);
+    label("抬头看看远处，放松一下眼睛吧",312,23,ink,205,350);
+    if(s.eyeRestSec<=0)button(A::EyeDone,"眼睛休息好啦",414,296,accent,205,72);
+    else button(A::ReturnDial,"先回表盘",414,264,soft,205,68);
   }
   void customStudy(const Study &s){
     const auto &c=s.custom;
@@ -696,7 +714,12 @@ struct Face : Controls {
     button(A::Hint,s.hint?"收起提示":"看提示",434,174,soft,113,72);
     button(A::TeachDone,s.taught?"已打卡":"我讲完啦",434,174,s.taught?0x14362f:accent,297,72,s.taught?mint:white);
   }
-  bool blocked()const{return paired&&(!online||!lock.empty());}
+  bool blocked()const{
+    if(!paired)return false;
+    if(online)return !lock.empty();
+    if(portableOffline())return false;
+    return true;
+  }
   // Shared between the board and the desktop interaction tests. Actions with
   // hardware side effects are handled by the caller, after checking visibility.
   void openAssistant(Study &s){
@@ -764,6 +787,7 @@ struct Face : Controls {
       case A::FocusMin:s.focus.cycle();break;
       case A::FocusToggle:s.focus.toggle();break;
       case A::FocusReset:s.focus.reset();break;
+      case A::EyeDone:p=s.suspended!=Page::Home?s.suspended:Page::Dial;s.suspended=Page::Home;break;
       case A::Replace:s.open(s.requested,paired,seed);break;
       case A::Repeat:s.open(s.quick?2:s.subject,paired,seed);break;
       case A::Speak:s.heard=true;break;
@@ -785,7 +809,8 @@ struct Face : Controls {
   }
   void draw(const Study &s){
     count=0;up=down=left=right=A::None;
-    std::fill_n(pixels,W*H,color(bg));
+    unsigned clearColor=(s.page==Page::Dial||s.page==Page::Focus)?0x000000:bg;
+    std::fill_n(pixels,W*H,color(clearColor));
     if(s.page==Page::Dial)dial(s);
     else if(s.page==Page::Center)center();
     else if(s.page==Page::WakePanel)wakePanel();
@@ -805,6 +830,7 @@ struct Face : Controls {
     else if(s.page==Page::Overview)overview(s);
     else if(s.page==Page::Inbox)inbox();
     else if(s.page==Page::Focus)focusPage(s);
+    else if(s.page==Page::EyeRest)eyeRest(s);
     else if(s.page==Page::Custom)customStudy(s);
     else if(s.page==Page::Home)home(s);
     else if(s.page==Page::Assistant||s.page==Page::Guide||s.page==Page::Model)assistant(s);

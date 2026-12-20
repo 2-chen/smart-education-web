@@ -1,8 +1,9 @@
 // Only the two fixed demonstration decks are embedded in the watch.
 import {createHash} from 'node:crypto'
 import {pool,nextRow,count,logs,reviewSchedule,today} from '../docs/model.js?v=school2'
-import {blocked,schoolNotices,bulletin} from '../docs/campus.js'
-import {pointsState} from '../docs/reward.js?v=school2'
+import {blocked,schoolNotices,bulletin,effective,usage} from '../docs/campus.js'
+import {pointsState,streakState} from '../docs/reward.js?v=school2'
+const toMin=t=>typeof t==='string'&&/^\d\d:\d\d$/.test(t)?Number(t.slice(0,2))*60+Number(t.slice(3,5)):-1
 export const subjects=[['earth','meaning'],['decimal','times']]
 const apps=p=>subjects.map(([deck,mode])=>{
  const app=p.apps.find(a=>a.deck===deck&&a.mode===mode)
@@ -26,8 +27,9 @@ export function sprint(p){
   const last=new Map(logs(p,app).filter(l=>!l.partial).map((l,index)=>[l.row[0],{...l,index}]))
   for(const [row,[key]] of pool(app,p).entries()){
    const recent=last.get(key),item=schedule.get(key)
-   // 0 new, 1 tablet miss, 2 watch miss, 3 due, 4 practice, 5 other miss
-   const reason=!item?0:!item.streak?(recent.device==='tablet'?1:recent.device==='watch'?2:5):item.due<=0?3:4
+   // 0 new, 1 tablet miss, 2 watch miss, 3 due or hesitant recall, 4 practice, 5 other miss
+   const hesitant=recent&&recent.ok&&(recent.conf===1||recent.usedHint)
+   const reason=!item?0:!item.streak?(recent.device==='tablet'?1:recent.device==='watch'?2:5):(item.due<=0||hesitant)?3:4
    const priority=[2,0,0,1,3,0][reason]
    candidates.push({subject,row,reason,priority,due:item?.due??0,index:recent?.index??-1})
   }
@@ -82,6 +84,10 @@ export function watchView(room,p,now,dial=false){
    }
    const pts=pointsState(p).total
    if(pts)view.pts=pts
+   const st=streakState(p)
+   if(st.days>0||st.freezes>0)view.streak=[st.days,st.lastDay===today()?1:0,st.freezes]
+   const cfg=effective(room,p)
+   view.policy=[toMin(cfg.bed),toMin(cfg.wake),Math.max(0,cfg.screen*60-usage(p).screen)]
   }
  }
  if(!lock)view.sprint=sprint(p)

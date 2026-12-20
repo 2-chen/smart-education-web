@@ -1,11 +1,12 @@
-import {classNames,deviceNames,roomId,schoolNotices,bulletin} from './campus.js'
+import {classNames,deviceNames,roomId,schoolNotices,bulletin,praiseChoices,addPraise} from './campus.js'
+import {extractWatchDeck,validateWatchDeck} from './watch-deck.js'
 import {verifyAccess} from './teacher-access.js'
 import {unique} from './recipes.js?v=school2'
 import {esc,icon,select} from './ui.js'
 import {today} from './model.js?v=school2'
 import {entries,report,exportReport} from './mistake-book.js?v=studio1'
 import {roleAction} from './roles.js?v=campus1'
-import {categories,decide,reasons,projectRisk,bandNames,ageBand} from './guardian.js'
+import {categories,decide,reasons,projectRisk,bandNames,ageBand,inspect} from './guardian.js'
 import {mountStage} from './stage.js?v=guard1'
 import {validateProject} from './program.js'
 
@@ -84,6 +85,38 @@ export function teacherDesk({state,person,demo,live,save,go,modal,dialog,toast,r
   const rows=[...count].sort((a,b)=>b[1]-a[1]).slice(0,num)
   return rows.map(([title,n])=>`<div class="tcTopic"><span>${esc(title)}</span><b>${n} 题</b><div><i style="width:${100*n/rows[0][1]}%"></i></div></div>`).join('')||hint('这个范围暂时没有待复练题。')
  }
+ function watchHotspots(data){
+  const map=new Map()
+  for(const {p} of data){
+   for(const f of (p.watchFlags||[]).filter(x=>!x.resolved)){
+    const key=f.row?.[0]||f.label
+    if(!key)continue
+    const cur=map.get(key)||{label:key,row:f.row,count:0,source:'手表标疑'}
+    cur.count++;map.set(key,cur)
+   }
+  }
+  if(!map.size){
+   for(const {needs} of data){
+    for(const x of needs){
+     if(x.external||!x.row?.[0]||!x.row?.[1])continue
+     const key=x.row[0]
+     const cur=map.get(key)||{label:key,row:x.row,count:0,source:'高频错题'}
+     cur.count++;map.set(key,cur)
+    }
+   }
+  }
+  return [...map.values()].sort((a,b)=>b.count-a.count).slice(0,5)
+ }
+ function hotspotDeck(list){
+  const lines=['page|main|课前热身',...list.filter(x=>x.row?.[0]&&x.row?.[1]).map(x=>'ask|'+x.row[0]+'|'+x.row[1]+'|'+(x.row[2]||'课前重点回顾这道题。'))]
+  return extractWatchDeck({title:'课前3分钟热点热身',lines})
+ }
+ function hotspotPanel(data){
+  const list=watchHotspots(data)
+  const pushBtn=list.length?control('pushHotspots',icon('watch',15)+'一键推全班手表热身','soft'):''
+  const body=list.map(h=>`<div class="tcLine"><span class="tcIcon">${icon('watch')}</span><div><b>${esc(h.label)}</b><small>${h.source} · ${h.count} 位同学卡壳 · 建议课前集中讲评</small></div>${badge(h.count+' 人')}</div>`).join('')||hint('同学们在手表上点击「留到平板」的卡壳题，会自动聚合到这里辅助精准讲评。')
+  return `<section class="tcPanel">${cap('全班手表热点 · 精准讲评',pushBtn)}${body}</section>`
+ }
  function overview(data){
   const all=data.flatMap(m=>m.now),n=data.filter(m=>m.now.length).length
   const attention=data.filter(m=>m.needs.length).length
@@ -94,6 +127,7 @@ export function teacherDesk({state,person,demo,live,save,go,modal,dialog,toast,r
   <svg viewBox="0 0 400 190" aria-hidden="true"><circle cx="262" cy="96" r="89" fill="#ffe3ee" opacity=".21"/><circle cx="262" cy="96" r="110" stroke="#fff" stroke-opacity=".28" fill="none"/><path d="M0 193Q150 95 265 149T438 114V190" fill="#feafd3" opacity=".42"/><path d="M96 185Q220 110 394 170L405 192H96" fill="#f9c2e7" opacity=".52"/><path d="M251 139L267 20Q248 72 178 122Z" fill="#fff"/><path d="M264 135L278 56 318 124Z" fill="#ffd9ef"/><path d="M181 135L314 147 270 163 209 158Z" fill="#fff4f8"/><path d="M149 57l3 11 10 3-10 4-3 11-4-11-10-4 10-3zm179-34 3 8 8 2-8 3-3 8-3-8-8-3 8-2z" fill="#ffe6b6"/></svg></div>
   <div class="tcMetrics">${nums.map(([to,i,l,n,unit])=>control(to,`<span class="tcIcon">${icon(i,21)}</span><div><small>${l}</small><strong>${n}<em>${unit}</em></strong></div>`,'tcPanel')).join('')}</div>
   <div class="tcSplit">${chart(data)}<section class="tcPanel">${cap('需要关注的知识点',control('insight','全部 '+arrow))}${topics(data,4)}</section></div>
+  ${hotspotPanel(data)}
   <div class="tcSplit"><section class="tcPanel">${cap('作品审核',control('review','全部 '+arrow))}${reviewList(waiting().slice(0,3),true)}</section>
   <section class="tcPanel">${cap('课后跟进',control('tasks','去布置 '+arrow))}<p>有 ${attention} 位同学需要复练。可为每位同学单独选择知识点，或为全班安排同一项任务。</p>${control('students','查看学生 '+arrow,'soft')}</section></div>`
  }
@@ -105,9 +139,10 @@ export function teacherDesk({state,person,demo,live,save,go,modal,dialog,toast,r
  function insight(data){
   const m=data[chosen]||data[0]
   return `<div class="tcSplit">${chart(data)}<section class="tcPanel">${cap('待复练题目','<select aria-label="学科" data-teacher-select="type">'+select({all:'全部学科',words:'英语',math:'数学',poem:'语文',cards:'记忆卡'},sub)+'</select>')}${topics(data,5)}</section></div>
+  ${hotspotPanel(data)}
   <section class="tcPanel">${cap('个人学情',personSelect())}<p>${label(m.p)} 今天练了 ${m.now.length} 题，答对 ${m.now.filter(x=>x.ok).length} 题。累计还有 ${m.needs.length} 题待复练。</p>
   ${report(m.p,'teacher')?.overview||hint('还没有需要订正的题目。')}
-  <div class="tcActions">${control('tasks','为这位同学布置任务','primary')}${!live&&m.needs.length?control('export','导出复练单','soft'):''}</div></section>`
+  <div class="tcActions">${control('tasks','为这位同学布置任务','primary')}${control('tcPraise:2',icon('sparkles',15)+'发手表表扬：'+praiseChoices[2],'soft')}${!live&&m.needs.length?control('export','导出复练单','soft'):''}</div></section>`
  }
  let assignedTopics
  function tasks(data){
@@ -169,7 +204,7 @@ export function teacherDesk({state,person,demo,live,save,go,modal,dialog,toast,r
   const fields=`<label>退回原因<select id="tcReason">${select(reasons,item.reason||'other')}</select></label>`
   modal('作品审核',`<div class="tcReview"><b>${risk?'需要修改的作品':esc(item.project.title)}</b>　${badge(itemState[item.status])}
   ${risk?'<p>作品已被本机规则拦截。请退回修改。</p>':'<div class="runBox"></div><details><summary>核对所有页面与台词</summary><pre>'+esc(item.project.lines.join('\n'))+'</pre></details>'}
-  ${active?fields+'<div class="actions">'+control('return','退回修改','soft')+(risk?'':control('approve','审核通过','primary'))+'</div>':item.status==='approved'?control('recall','撤下并复核','soft'):''}</div>`)
+  ${active?fields+'<div class="actions">'+control('return','退回修改','soft')+(risk?'':control('approve','审核通过','primary'))+'</div>':item.status==='approved'?'<div class="actions">'+(extractWatchDeck(item.project)?control('pushArt:'+item.id,icon('watch',15)+'推送到全班手表','primary'):'')+control('recall','撤下并复核','soft')+'</div>':''}</div>`)
   if(!risk){
    try{dispose=mountStage(dialog.querySelector('.runBox'),item.project,'tablet',null,({kind})=>{
     if(kind==='hold'){stop();dialog.querySelector('[data-teach=approve]')?.remove();toast('运行内容未通过检查，请退回修改。')}
@@ -204,6 +239,34 @@ export function teacherDesk({state,person,demo,live,save,go,modal,dialog,toast,r
   if(cmd==='export'){
    const p=chosenP(),r=report(p,'teacher')
    if(r){exportReport(p,r);save();toast('已导出复练单。')}
+   return
+  }
+  if(cmd==='tcPraise'){
+   const p=chosenP(),choice=Number(arg)
+   try{
+    if(live){const msg=await live.send({type:'praise',code:p.playCode,choice});render();toast(msg||'表扬已发送到学生手表。')}
+    else{const msg=addPraise(p,'teacher',choice);save();render();toast(msg)}
+   }catch(e){toast(e.message)}
+   return
+  }
+  if(cmd==='pushHotspots'){
+   const deck=hotspotDeck(watchHotspots(people().map(metrics)))
+   if(!deck)return toast('当前还没有可下发的热点题。')
+   try{
+    if(live){const msg=await live.send({type:'tcPushDeck',title:deck.title,cards:deck.cards});render();toast(msg||'已下发到全班手表。')}
+    else{const valid=validateWatchDeck(deck,inspect);for(const kid of people())kid.watchDeck={...valid,fromTeacher:true,updatedAt:Date.now()};save();render();toast('已将《'+valid.title+'》同步到全班手表。')}
+   }catch(e){toast(e.message)}
+   return
+  }
+  if(cmd==='pushArt'){
+   const w=visibleWorks().find(x=>x.id===arg&&x.status==='approved')
+   if(!w)return
+   const deck=extractWatchDeck(w.project)
+   if(!deck)return toast('该作品没有问答卡片，无法推送到手表。')
+   try{
+    if(live){const msg=await live.send({type:'tcPushDeck',artworkId:w.id});dialog.close();render();toast(msg||'已推送到全班手表。')}
+    else{const valid=validateWatchDeck(deck,inspect);for(const kid of people())kid.watchDeck={...valid,fromTeacher:true,updatedAt:Date.now()};save();dialog.close();render();toast('已将《'+valid.title+'》推送到全班手表。')}
+   }catch(e){toast(e.message)}
    return
   }
   if(cmd==='filter'){filter=arg;return render()}

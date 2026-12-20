@@ -3,7 +3,7 @@ import {today} from './model.js?v=school2'
 import {entries,report} from './mistake-book.js?v=studio1'
 import {secondClass} from './classdemo.js?v=campus1'
 import {classSummary,deviceNames,classNames,limits,effective,usage,policy,schoolNotices,roomId,bulletin,updateFamily,updateSchool,blocked,praiseChoices} from './campus.js'
-import {pointsState} from './reward.js?v=school2'
+import {pointsState,streakState} from './reward.js?v=school2'
 const familyNav={overview:['sun','家庭首页'],growth:['chart-spline','成长报告'],coach:['book-marked','错题陪练'],devices:['tablet','设备与时间'],messages:['notebook-tabs','家校消息']}
 const schoolNav={overview:['graduation-cap','校园总览'],classes:['users-round','班级教学'],fleet:['monitor','设备管理'],news:['notebook-pen','通知中心'],policy:['lock-keyhole','安全策略']}
 const button=(act,label,cls='text')=>`<button type="button" data-port="${act}" class="${cls}">${label}</button>`
@@ -76,7 +76,8 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
    <button class="primary">保存家庭规则</button></form>`
   let content
   if(family==='overview'){
-   content=`<section class="familyHero"><div><small>${esc(p.grade||'学习空间')} · ${mode()}</small><h2>${name}的今天</h2><p>${status|| (logs.length?'已练习 '+logs.length+' 题，独立讲讲今天的收获吧。':'从一起读五分钟英语开始吧。')}</p>${button('coach','陪孩子复习 '+icon('arrow-right',15),'primary')}</div><img src="art/bear.svg" alt="小帆"></section>`
+   const st=streakState(p)
+   content=`<section class="familyHero"><div><small>${esc(p.grade||'学习空间')} · ${mode()} · 连续航海 ${st.days} 天（护航卡 ${st.freezes} 张）</small><h2>${name}的今天</h2><p>${status|| (logs.length?'已练习 '+logs.length+' 题，独立讲讲今天的收获吧。':'从一起读五分钟英语开始吧。')}</p>${button('coach','陪孩子复习 '+icon('arrow-right',15),'primary')}</div><img src="art/bear.svg" alt="小帆"></section>`
    content+=tiles([['notebook-tabs','今日作答',logs.length,'题','growth'],['timer','专注陪学',focus,'分钟','growth'],['sparkles','航海积分',pointsState(p).total,'分','growth'],['book-marked','待巩固',needs.length,'题','coach']])
    const bridge=watchBridge(p)
    content+='<div class="cpColumns"><div>'+(bridge?block('手表联动动态',bridge,more('coach','全部陪练')):'')+block('今日计划',plans(p),more('coach','安排任务'))+block('学校通知',familyRows(),more('messages'))+'</div><div>'+block('设备时间',times+'<div class="tcActions">'+pause+more('devices','管理设备')+'</div>')+block('近七天练习量',chart(weeks),more('growth','成长报告'))+'</div></div>'

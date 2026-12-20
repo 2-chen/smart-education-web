@@ -1,22 +1,39 @@
 #pragma once
 #include "study.h"
 #include <cstdlib>
+#include <cmath>
 
 enum class Action {
   None,Back,Quick,Words,Times,Settings,Network,Silent,Motion,Brightness,
   Update,Clear,Erase,Replace,Speak,Reveal,ChoiceA,ChoiceB,ChoiceC,Flip,
   Miss,Know,Next,Teach,Hint,Repeat,Learn,Center,AI,Guide,Guided,Step,Ask,Example,Help,WakePanel,ToggleWake,Overview,Resume,ReturnDial,
-  Inbox,AckNotice,DoneTask,SeenPraise,FlagTablet,TeachDone,Focus,FocusMin,FocusToggle,FocusReset,CustomDeck
+  Inbox,AckNotice,DoneTask,SeenPraise,FlagTablet,TeachDone,Focus,FocusMin,FocusToggle,FocusReset,CustomDeck,EyeDone
 };
 
 struct PreferencesUI {
-  bool silent=false,reduced=false;
+  bool silent=false,reduced=false,raiseWake=true;
   int light=1;
   uint8_t brightness()const{return light==0?65:light==1?160:240;}
-  unsigned packed()const{return light*4+int(reduced)*2+silent;}
+  unsigned packed()const{return (raiseWake?0u:16u)+light*4+int(reduced)*2+silent;}
   void load(unsigned v){
-    if(v>=12)return;
-    light=v/4;reduced=(v&2);silent=(v&1);
+    if(v>=32)return;
+    unsigned base=v&15;
+    if(base>=12)return;
+    raiseWake=(v&16)==0;
+    light=base/4;reduced=(base&2);silent=(base&1);
+  }
+};
+
+struct RaiseDetector {
+  bool armed=false;
+  uint32_t lastWakeMs=0;
+  bool update(float ax,float ay,float az,uint32_t nowMs){
+    if(az<0.45f){armed=true;return false;}
+    if(armed&&az>=0.72f&&std::fabs(ax)<0.55f&&std::fabs(ay)<0.65f&&
+       (lastWakeMs==0||nowMs-lastWakeMs>=1200)){
+      armed=false;lastWakeMs=nowMs;return true;
+    }
+    return false;
   }
 };
 
@@ -76,6 +93,17 @@ struct Gesture {
     if(cancelled||ui.at(x,y)!=target)return Action::None;
     return target;
   }
+};
+
+struct PolicyCache {
+  int bedMin=-1,wakeMin=-1,leftScreenSec=2700;
+  bool known=false;
+  bool inBedtime(int secOfDay)const{
+    if(bedMin<0||wakeMin<0||secOfDay<0||secOfDay>=86400)return false;
+    int m=secOfDay/60;
+    return bedMin>wakeMin?(m>=bedMin||m<wakeMin):(m>=bedMin&&m<wakeMin);
+  }
+  bool quotaExhausted()const{return known&&leftScreenSec<=0;}
 };
 
 // Local wall time, shared by USB sync, pairing service and PCF85063.

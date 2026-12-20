@@ -133,7 +133,9 @@ class WatchNetwork {
     if(!s.custom.wanted.empty()&&s.custom.wanted!=s.custom.version&&face.lock.empty())body+=",\"wantDeck\":1";
     if(s.asking&&s.page==Page::Model&&face.model&&face.lock.empty()){
       Card q=s.recommendation[0];
-      body+=String(",\"ask\":[")+q.subject+","+q.row+","+s.topic+"]";
+      body+=String(",\"ask\":[")+q.subject+","+q.row+","+s.topic;
+      if(s.topic==0&&(s.lastWrongSlot==1||s.lastWrongSlot==2))body+=String(",")+s.lastWrongSlot;
+      body+="]";
     }
     if(ticket.length())body+=",\"ticket\":\""+ticket+"\"";
     else http.addHeader("Authorization","Bearer "+token);
@@ -144,9 +146,18 @@ class WatchNetwork {
       else body+="\"self\":true,";
       body+=s.subject?"\"deck\":\"decimal\",\"mode\":\"times\"":
            s.listen()?"\"deck\":\"earth\",\"mode\":\"listen\"":"\"deck\":\"earth\",\"mode\":\"meaning\"";
-      body+=String(",\"row\":")+s.row+",\"ok\":"+(s.correct?"true":"false")+"}";
+      body+=String(",\"row\":")+s.row+",\"ok\":"+(s.correct?"true":"false")+",\"conf\":"+s.lastConf+"}";
     }else if(opId.length()&&opJson.length()){
       body+=String(",\"version\":\"")+deckVersion+"\",\"id\":\""+opId+"\",\"action\":"+opJson;
+    }
+    if(!s.offlineQueue.empty()&&face.lock.empty()){
+      body+=",\"batch\":[";
+      int n=std::min(6,int(s.offlineQueue.size()));
+      for(int i=0;i<n;i++){
+        if(i)body+=",";
+        body+=String("{\"id\":\"")+s.offlineQueue[i].id.c_str()+"\",\"version\":\""+deckVersion+"\",\"action\":"+s.offlineQueue[i].json.c_str()+"}";
+      }
+      body+="]";
     }
     int status=http.POST(body+"}");
     if(status!=200||http.getSize()>6144){http.end();return status==200?400:status;}
@@ -253,6 +264,29 @@ class WatchNetwork {
     face.flagCount=cJSON_IsNumber(flags)?flags->valueint:0;
     auto pts=cJSON_GetObjectItemCaseSensitive(obj,"pts");
     face.sailPoints=cJSON_IsNumber(pts)?pts->valueint:0;
+    auto ackArr=cJSON_GetObjectItemCaseSensitive(obj,"batchAck");
+    if(cJSON_IsArray(ackArr)){
+      int n=cJSON_GetArraySize(ackArr);
+      for(int i=0;i<n;i++){
+        auto item=cJSON_GetStringValue(cJSON_GetArrayItem(ackArr,i));
+        if(item)s.ackOffline(item);
+      }
+    }
+    auto streak=cJSON_GetObjectItemCaseSensitive(obj,"streak");
+    if(cJSON_IsArray(streak)&&cJSON_GetArraySize(streak)>=3){
+      face.streakDays=cJSON_GetArrayItem(streak,0)->valueint;
+      face.streakToday=cJSON_GetArrayItem(streak,1)->valueint!=0;
+      face.streakFreezes=cJSON_GetArrayItem(streak,2)->valueint;
+    }
+    auto pol=cJSON_GetObjectItemCaseSensitive(obj,"policy");
+    if(cJSON_IsArray(pol)&&cJSON_GetArraySize(pol)>=3){
+      face.policy.bedMin=cJSON_GetArrayItem(pol,0)->valueint;
+      face.policy.wakeMin=cJSON_GetArrayItem(pol,1)->valueint;
+      face.policy.leftScreenSec=cJSON_GetArrayItem(pol,2)->valueint;
+      face.policy.known=true;
+      prefs.putBytes("pol1",&face.policy,sizeof(face.policy));
+    }
+    face.offlineReady=true;
     face.model=cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(obj,"model"));
     if(s.asking){
       std::string answer=field(obj,"reply");
@@ -277,7 +311,15 @@ public:
       if(prefs.getBytes("daily4",&j,sizeof(j))==sizeof(j)&&j.day>0&&j.day==face.calendar.date)s.journal=j;
     }
     instruments(s,face);
-    if(face.paired){face.goal=0;face.status="正在连接";}
+    if(face.paired){
+      face.goal=0;face.status="正在连接";
+      if(prefs.getBytesLength("pol1")==sizeof(PolicyCache)){
+        PolicyCache savedPol{};
+        if(prefs.getBytes("pol1",&savedPol,sizeof(savedPol))==sizeof(savedPol)){
+          face.policy=savedPol;face.offlineReady=true;
+        }
+      }
+    }
     else if(prefs.getBytesLength("quiz2")==sizeof(Notebook)){
       Notebook saved{};
       if(prefs.getBytes("quiz2",&saved,sizeof(saved))==sizeof(saved)&&saved.valid())s.book=saved;
@@ -290,19 +332,34 @@ public:
     prefs.clear();prefs.end();
     WiFi.disconnect(true,true);delay(100);ESP.restart();
   }
-  void enqueue(const String &json){
+  void enqueue(Study &s,const Face &face,const String &json){
     if(!token.length())return;
     char id[17]={};
     snprintf(id,sizeof(id),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
+    if(face.portableOffline()){
+      s.pushOffline(id,json.c_str());
+      return;
+    }
     opId=id;opJson=json;
     lastPoll=millis()-2500;
   }
   void submit(Study &s,Face &face,int choice){
     char id[17]={};
     if(face.paired)snprintf(id,sizeof(id),"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
-    if(s.quick)s.choose(choice,id);
-    else s.grade(choice!=0,id);
-    if(!face.paired&&s.page==Page::Result){
+    bool offlineMode=face.portableOffline();
+    if(s.quick)s.choose(choice,offlineMode?"":id);
+    else s.grade(choice!=0,offlineMode?"":id);
+    if(offlineMode&&s.page==Page::Result){
+      String act="{\"type\":\"attempt\",";
+      if(s.assisted)act+="\"hint\":true,";
+      if(s.quick)act+=String("\"self\":false,\"answer\":\"")+s.quiz(s.selected)+"\",";
+      else act+="\"self\":true,";
+      act+=s.subject?"\"deck\":\"decimal\",\"mode\":\"times\"":
+           s.listen()?"\"deck\":\"earth\",\"mode\":\"listen\"":"\"deck\":\"earth\",\"mode\":\"meaning\"";
+      act+=String(",\"row\":")+s.row+",\"ok\":"+(s.correct?"true":"false")+",\"conf\":"+s.lastConf+"}";
+      s.pushOffline(id,act.c_str());
+    }
+    if((!face.paired||offlineMode)&&s.page==Page::Result){
       prefs.putBytes("quiz2",&s.book,sizeof(s.book));
       prefs.putBytes("daily4",&s.journal,sizeof(s.journal));
     }

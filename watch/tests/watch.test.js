@@ -298,3 +298,151 @@ test('P2: 本地 JSON 持久化跨重启保留学情、小工具与积分，支�
   if(existsSync(storePath))unlinkSync(storePath)
  }
 })
+
+test('v7: 温和航海连胜、护航冻结卡自动保连胜与积分兑换护航卡',async()=>{
+ const {touchStreak,streakState,awardPoints,buyFreeze}=await import('../../docs/reward.js')
+ const kid={}
+ // Day 1 -> 3 consecutive days earns extra freeze up to cap 2
+ assert.equal(touchStreak(kid,'2026-06-01').days,1)
+ assert.equal(touchStreak(kid,'2026-06-02').days,2)
+ const day3=touchStreak(kid,'2026-06-03')
+ assert.equal(day3.days,3)
+ assert.equal(day3.freezes,2)
+ // Skip 2026-06-04 -> opening on 2026-06-05 auto-consumes 1 freeze to preserve streak
+ const saved=streakState(kid,'2026-06-05')
+ assert.equal(saved.days,3)
+ assert.equal(saved.freezes,1)
+ assert.equal(saved.shieldedDay,'2026-06-05')
+ assert.equal(touchStreak(kid,'2026-06-05').days,4)
+ // Buy freeze with 20 Sail Points
+ awardPoints(kid,20)
+ assert.equal(buyFreeze(kid),2)
+ assert.throws(()=>buyFreeze(kid)) // Already at max 2
+ // Live watch dial exposes streak tuple
+ const {watch}=setup()
+ const ver=watch().version
+ assert.equal(watch({dial:1,version:ver,id:'7'.repeat(16),action:{type:'focus',minutes:10}}).accepted,true)
+ const d=watch({dial:1})
+ assert.equal(d.streak[0],1)
+ assert.equal(d.streak[1],1)
+ assert.ok(d.streak[2]>=1)
+})
+
+test('v7: 离线优先队列批量补传 batch、幂等去重、本地作息策略与暂停安全拦截',()=>{
+ let now=new Date(2026,4,20,20,0).getTime()
+ const hub=createNetwork(()=>now)
+ const link=(role,device)=>hub.join(hub.issue({role,device}))
+ const token=link('student','watch'),parent=link('parent')
+ const watch=(body={})=>hub.exchange(token,{watch:1,...body})
+ let seq=0
+ const send=(role,action)=>hub.exchange(role,{id:(++seq).toString(16).padStart(16,'0'),action}).view
+ const pause=value=>send(parent,{type:'device',device:'watch',value})
+ const logs=()=>hub.exchange(parent).view.people[0].logs
+ send(parent,{type:'limits',screen:45,sound:60,bed:'21:30',wake:'07:00',games:true,create:true})
+ const d=watch({dial:1})
+ assert.deepEqual(d.policy.slice(0,2),[21*60+30,7*60])
+ assert.ok(d.policy[2]>0)
+ const ver=d.version,before=logs().length
+ const batch=[
+  {id:'aa00000000000001',version:ver,action:{type:'attempt',deck:'earth',mode:'meaning',row:0,self:false,answer:'烟',ok:true}},
+  {id:'aa00000000000002',version:ver,action:{type:'flag',deck:'decimal',row:0}},
+  {id:'aa00000000000003',version:ver,action:{type:'focus',minutes:5}},
+ ]
+ // Locked watch must not consume offline batch
+ pause(true)
+ const blockedReply=watch({dial:1,batch})
+ assert.deepEqual(blockedReply.batchAck,[])
+ assert.equal(logs().length,before)
+ // Unlock -> replays batch cleanly and deduplicates on retry
+ pause(false)
+ const okReply=watch({dial:1,batch})
+ assert.deepEqual(okReply.batchAck,['aa00000000000001','aa00000000000002','aa00000000000003'])
+ assert.equal(logs().length,before+1)
+ assert.equal(okReply.flags,1)
+ assert.equal(okReply.pts,12)
+ // Retry same batch -> idempotent, zero double scoring
+ const retryReply=watch({dial:1,batch})
+ assert.deepEqual(retryReply.batchAck,['aa00000000000001','aa00000000000002','aa00000000000003'])
+ assert.equal(logs().length,before+1)
+ assert.equal(retryReply.pts,12)
+ // Advance into bedtime 22:00 -> locked and batch rejected
+ now=new Date(2026,4,20,22,0).getTime()
+ assert.match(watch({dial:1}).lock,/休息时间/)
+ assert.deepEqual(watch({dial:1,batch:[{id:'aa00000000000004',version:ver,action:{type:'focus',minutes:5}}]}).batchAck,[])
+})
+
+test('v7: 苏格拉底错因启发式 AI 讲解只使用内置干扰项，拒绝非法槽位',async()=>{
+ const {tutor}=await import('../tutor.mjs')
+ const prompts=[]
+ const engine=tutor(async(url,options)=>{
+  if(url.endsWith('tags'))return Response.json({models:[{name:'qwen2.5:1.5b'}]})
+  prompts.push(JSON.parse(options.body).prompt)
+  return Response.json({response:'2.4 和 0.6 一共有几位小数呢？对比一下 14.4 看看小数点。'})
+ })
+ await engine.enable(true)
+ const hub=createNetwork(Date.now,engine)
+ const token=hub.join(hub.issue({role:'student',device:'watch'}))
+ // Slot 1 of decimal row 0 (2.4 × 0.6 = 1.44) is distractor 14.4
+ hub.exchange(token,{watch:1,dial:1,ask:[1,0,0,1]})
+ await new Promise(resolve=>setImmediate(resolve))
+ const reply=hub.exchange(token,{watch:1,dial:1,ask:[1,0,0,1]}).reply
+ assert.match(reply,/14\.4/)
+ assert.equal(prompts.length,1)
+ assert.match(prompts[0],/错选了「14\.4」/)
+ // Reject invalid wrongSlot (0 is correct answer, 3 is out of range)
+ assert.throws(()=>hub.exchange(token,{watch:1,dial:1,ask:[1,0,0,0]}))
+ assert.throws(()=>hub.exchange(token,{watch:1,dial:1,ask:[1,0,0,3]}))
+})
+
+test('v8: 教师端全班手表热点推题、审核通过作品推全班手表、班级隔离与教师表扬',()=>{
+ const hub=createNetwork()
+ const join=(role,opts={})=>hub.join(hub.issue({role,...opts}))
+ const teacher=join('teacher'),s0=join('student',{index:0,device:'tablet'}),w0=join('student',{index:0,device:'watch'})
+ const w1=join('student',{index:1,device:'watch'}),otherW=join('student',{group:'c2',index:0,device:'watch'})
+ let n=0
+ const send=(tok,action)=>hub.exchange(tok,{id:(++n).toString(16).padStart(16,'0'),action})
+ // Student cannot call tcPushDeck
+ assert.throws(()=>send(s0,{type:'tcPushDeck',title:'越权卡',cards:[['a','b','c','d','e']]}))
+ // Teacher pushes hotspot warm-up deck to entire c3 class
+ const res=send(teacher,{type:'tcPushDeck',title:'课前3分钟热点热身',cards:[['2.4 × 0.6','1.44','14.4','0.144','小数点移两位']]})
+ assert.match(res.message,/全班/)
+ assert.equal(hub.exchange(w0,{watch:1,dial:1}).ctitle,'课前3分钟热点热身')
+ assert.equal(hub.exchange(w1,{watch:1,dial:1}).ctitle,'课前3分钟热点热身')
+ assert.equal(hub.exchange(otherW,{watch:1,dial:1}).ctitle,undefined)
+ // Student submits Studio artwork -> Teacher approves -> Teacher pushes artwork to all c3 watches
+ const artRes=send(s0,{type:'submit',work:'deadbeef12345678',project:{title:'英语环保冲刺',theme:'berry',icon:'🌱',lines:['page|main|冲刺','ask|clean 的意思|干净的|和 dirty 相反','ask|smoke 的意思|烟|工厂烟囱']}})
+ const artId=artRes.view.artworks[0].id
+ assert.throws(()=>send(teacher,{type:'tcPushDeck',artworkId:artId})) // Not approved yet
+ send(teacher,{type:'review',id:artId,action:'approve'})
+ send(teacher,{type:'tcPushDeck',artworkId:artId})
+ assert.equal(hub.exchange(w1,{watch:1,dial:1}).ctitle,'英语环保冲刺')
+ // Teacher praises student 0 -> arrives on watch
+ const kidCode=hub.exchange(teacher).view.people[0].playCode
+ send(teacher,{type:'praise',code:kidCode,choice:2})
+ const praised=hub.exchange(w0,{watch:1,dial:1})
+ assert.equal(praised.praise[1],'老师')
+ assert.equal(praised.praise[2],'认真思考的样子很棒！')
+})
+
+test('v8: 元认知信心校准 conf 识别“错觉掌握”，模糊答对提前拉回复习队列',async()=>{
+ const {today}=await import('../../docs/model.js')
+ const {watch,logs}=setup()
+ const ver=watch().version
+ // Invalid conf/ok combinations must be rejected
+ assert.throws(()=>watch({version:ver,id:'cc00000000000001',action:{type:'attempt',deck:'earth',mode:'meaning',row:0,self:false,answer:'烟',ok:true,conf:0}}))
+ assert.throws(()=>watch({version:ver,id:'cc00000000000002',action:{type:'attempt',deck:'earth',mode:'meaning',row:0,self:false,answer:'为什么',ok:false,conf:2}}))
+ // Slow/hesitant correct answer (conf: 1) -> stored and kept as priority review (reason=3) in sprint
+ const p=demoClass().people[0]
+ p.logs=[]
+ const rows=cards(p)
+ const todayStr=today()
+ // Answer row 0 correctly today with conf=1 (hesitant -> illusion of competence)
+ p.logs.push({deck:'earth',id:p.apps.find(a=>a.deck==='earth').id,day:todayStr,row:rows[0][0],ok:true,conf:1,device:'watch'})
+ assert.ok(sprint(p).some(([s,r,why])=>s===0&&r===0&&why===3))
+ // Answer row 0 fluently today with conf=2 -> no longer flagged hesitant
+ p.logs.push({deck:'earth',id:p.apps.find(a=>a.deck==='earth').id,day:todayStr,row:rows[0][0],ok:true,conf:2,device:'watch'})
+ assert.ok(!sprint(p).some(([s,r,why])=>s===0&&r===0&&why===3))
+ // Live watch attempt persists conf=1 on student log
+ assert.equal(watch({version:ver,id:'cc00000000000003',action:{type:'attempt',deck:'earth',mode:'meaning',row:0,self:false,answer:'烟',ok:true,conf:1}}).accepted,true)
+ assert.equal(logs().at(-1).conf,1)
+})

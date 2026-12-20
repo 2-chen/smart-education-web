@@ -46,12 +46,14 @@ int visit(Study s,unsigned prefs){
   if(s.page!=Page::Guide)s.fromQuestion=false;
   if(s.page!=Page::Question||s.revealed||s.subject||!s.quick)s.heard=false;
   if((s.page!=Page::Question&&s.page!=Page::Guide)||s.subject||!s.quick)s.revealed=false;
-  if(s.page!=Page::Result){s.selected=-1;s.correct=false;}
-  if(s.page!=Page::Teach)s.hint=false;
+  if(s.page!=Page::Result){s.selected=-1;s.correct=false;s.flagged=false;}
+  if(s.page!=Page::Teach){s.hint=false;s.taught=false;}
+  if(s.page!=Page::Focus){s.focus=FocusTimer{};}
   if(s.page==Page::Finish&&s.quick){s.row=0;s.subject=0;}
   Str key;
   for(int n:std::vector<int>{int(s.page),int(prefs),s.subject,s.row,s.quick,s.done,s.right,
-      s.retried,s.fixed,s.missed,s.selected,s.correct,s.revealed,s.heard,s.hint,
+      s.retried,s.fixed,s.missed,s.selected,s.correct,s.revealed,s.heard,s.hint,s.flagged,s.taught,
+      s.focus.minutes,int(s.focus.running),
       s.retry[0].row,s.retry[1].row,s.retry[2].row,s.corrected[0],s.corrected[1],s.corrected[2],
       int(s.suspended),s.requested,s.step,s.fromQuestion})key+=char(n+2);
   auto row=nodes.emplace(key,nodes.size());
@@ -97,6 +99,7 @@ int visit(Study s,unsigned prefs){
         if(a==A::Quick&&s.page==Page::Overview)kind="sprint";
         if(a==A::ToggleWake)kind=ui.wakeEnabled?"voiceOn":"voiceOff";
         if(a==A::Learn)kind="learn";
+        if(a==A::Focus)kind="focus";
         if(a==A::Guided)kind="guided";
         if(a==A::Network)kind=s.page==Page::Center?"centerNetwork":"network";
         if(a==A::Speak)kind="audio"+std::to_string(s.row);

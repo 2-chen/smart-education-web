@@ -5,8 +5,8 @@ import {today,types,pool,record} from '../docs/model.js?v=school2'
 import {entries,report} from '../docs/mistake-book.js?v=studio1'
 import {roleAction} from '../docs/roles.js?v=campus1'
 import {categories,decide,event,queue,inspect} from '../docs/guardian.js'
-import {validateWatchDeck} from '../docs/watch-deck.js'
-import {awardPoints,redeemPoints} from '../docs/reward.js?v=school2'
+import {validateWatchDeck,extractWatchDeck} from '../docs/watch-deck.js'
+import {awardPoints,redeemPoints,touchStreak,buyFreeze} from '../docs/reward.js?v=school2'
 import {validateProject} from '../docs/program.js'
 import {unique} from '../docs/recipes.js?v=school2'
 import {loadStore,saveStore,clearStore} from './store.mjs'
@@ -111,6 +111,18 @@ export function createNetwork(clock=Date.now,options={}){
     check(w);decide(w,a.action,a.reason);return
    }
    if(a.type==='clear'){room.protection={};return}
+   if(a.type==='tcPushDeck'){
+    let raw={title:a.title,cards:a.cards}
+    if(a.artworkId){
+     const w=room.artworks.find(x=>x.id===a.artworkId&&x.status==='approved')
+     check(w)
+     raw=extractWatchDeck(w.project)
+     check(raw)
+    }
+    const deck=validateWatchDeck(raw,inspect)
+    for(const student of room.people)student.watchDeck={...deck,fromTeacher:true,updatedAt:clock()}
+    return '已将《'+deck.title+'》（'+deck.cards.length+' 张卡）同步到全班 '+room.people.length+' 位同学的手表。'
+   }
    const kid=room.people.find(x=>x.playCode===a.code)
    check(kid)
    if(a.type==='tcPlan'){
@@ -154,7 +166,10 @@ export function createNetwork(clock=Date.now,options={}){
    if(mode)check(mode==='math'?base.type==='math':base.type==='words'&&a.mode===({english:'meaning',dict:'dict'})[mode])
    const app={...base,mode:a.mode},row=pool(app,p)[a.row]
    check(row)
-   record(p,app,row,a.ok,a.self?'self':a.mode,false,{subject:base.type,device,usedHint:!!a.hint,at:clock(),partial:!!a.partial,completedOK:a.ok&&a.completedOK!==false,activity:a.mode})
+   const conf=Number.isInteger(a.conf)&&a.conf>=0&&a.conf<=2?a.conf:(a.ok?(a.hint?1:2):0)
+   if(a.ok)check(conf>=1);else check(conf===0)
+   record(p,app,row,a.ok,a.self?'self':a.mode,false,{subject:base.type,device,usedHint:!!a.hint,conf,at:clock(),partial:!!a.partial,completedOK:a.ok&&a.completedOK!==false,activity:a.mode})
+   if(!a.partial)touchStreak(p)
    if(a.ok&&!a.partial)awardPoints(p,2)
    p.logs=p.logs.slice(-800)
    return
@@ -176,6 +191,7 @@ export function createNetwork(clock=Date.now,options={}){
   if(a.type==='focus'){
    check([5,10,15].includes(a.minutes))
    p.focus=[...p.focus||[],{day:today(),minutes:a.minutes,device}].slice(-120)
+   touchStreak(p)
    const gained=awardPoints(p,a.minutes*2)
    return gained?'专注完成！获得 '+gained+' 航海积分，记得远眺护眼。':'专注完成，记得远眺护眼。'
   }
@@ -226,6 +242,7 @@ export function createNetwork(clock=Date.now,options={}){
    p.teachLogs??=[]
    p.teachLogs.unshift({id:unique(),deck:a.deck,label,day:today(),at:clock(),praised:false})
    p.teachLogs=p.teachLogs.slice(0,30)
+   touchStreak(p)
    const gained=awardPoints(p,10)
    return gained?'已记录亲子讲解（+'+gained+' 航海积分），家人可在家长端点赞鼓励。':'已记录亲子讲解，家人可以在家长端点赞鼓励。'
   }
@@ -245,6 +262,7 @@ export function createNetwork(clock=Date.now,options={}){
    check(p.watchDeck&&a.deckVer===p.watchDeck.version&&Number.isInteger(a.index)&&a.index>=0&&a.index<p.watchDeck.cards.length&&typeof a.ok==='boolean')
    const card=p.watchDeck.cards[a.index]
    p.logs.push({id:'watch-custom',deck:'custom',name:p.watchDeck.title,day:today(),row:[card[0],card[1],card[4]],ok:a.ok,mode:'pick',device,subject:'cards',at:clock(),studio:true})
+   touchStreak(p)
    if(a.ok)awardPoints(p,2)
    p.logs=p.logs.slice(-800)
    return
@@ -253,6 +271,10 @@ export function createNetwork(clock=Date.now,options={}){
    check(effective(room,p).games)
    const mins=redeemPoints(p)
    return '已用 30 航海积分兑换 '+mins+' 分钟益智时长！'
+  }
+  if(a.type==='buyFreeze'){
+   const count=buyFreeze(p)
+   return '已用 20 航海积分兑换 1 张护航冻结卡（当前 '+count+' 张）。'
   }
   throw Error('该操作不在当前设备的同步范围内。')
  }

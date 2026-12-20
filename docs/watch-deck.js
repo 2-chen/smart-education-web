@@ -65,8 +65,13 @@ export function validateWatchDeck(input,inspectFn){
   return [q,a,d1,d2,hint]
  })
  if(inspectFn){
-  const risk=inspectFn([title,...cards.flat()])
-  if(risk)throw Error('内容未通过儿童安全检查，无法同步到手表。')
+  if(inspectFn(title))throw Error('内容未通过儿童安全检查，无法同步到手表。')
+  for(const row of cards){
+   for(const field of row){
+    if(inspectFn(field))throw Error('内容未通过儿童安全检查，无法同步到手表。')
+   }
+   if(inspectFn(row[0]+' | '+row[4]))throw Error('内容未通过儿童安全检查，无法同步到手表。')
+  }
  }
  return {title,cards,version:hashText(JSON.stringify([title,cards]))}
 }
