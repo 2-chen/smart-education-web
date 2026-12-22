@@ -18,6 +18,8 @@ import {games} from './games.js?v=school2'
 import {awardPoints,touchStreak,streakState,pointsState} from './reward.js?v=school2'
 import {phonicsHint} from './phonics.js'
 import {magnitudeHint} from './number-sense.js'
+import {generateMathVariants,buildMistakeWatchDeck,recipeToWatchDeck} from './variants.js'
+import {extractWatchDeck} from './watch-deck.js'
 import {book,entries,practiceApp,familyModal,report,exportReport,receive} from './mistake-book.js?v=studio1'
 import {setup,commons,planet,publishForm,details,shareLink,ideas} from './commons.js?v=school2'
 import {unique,output,focusOptions,scenes,contexts,planText,recipe,createLocal,priorityRows,titleOf,snapshot,unpack} from './recipes.js?v=school2'
@@ -418,6 +420,7 @@ function getNote(){return p.notes?.[currentItem()]?.text||''}
 function itemData(){return {key:currentItem(),id:active().id,deck:active().deck,row:session.row,day:today()}}
 function hintFor(a,row){
  const solutionText=solution(a,row)
+ if(a.id==='math-variants'&&row[2])return row[2]
  if(decks[a.deck]?.topic)return row[2]
  if(a.deck==='decimal'){
   const sense=magnitudeHint(row[0])
@@ -435,6 +438,7 @@ function hintFor(a,row){
 function chooser(){
  if(session.fix)return '<small>错题复练 · '+esc(active().name)+'</small>'
  if(session.preview)return '<small>试用中 · '+esc(active().name)+'</small>'
+ if(!p.apps.some(a=>a.id===active().id))return '<small>专项巩固 · '+esc(active().name)+'</small>'
  return `<select aria-label="切换学习应用" id="choose">${select(Object.fromEntries(p.apps.map(a=>[a.id,a.name])),active().id)}</select>`
 }
 function watch(){
@@ -471,7 +475,7 @@ function watch(){
  ${!inboxCount?'<p>老师任务、校园通知和家长点赞会实时同步到这里。</p>':''}`:
  `<h1>抬腕复习</h1><p>想好答案再翻卡。${session.preview?'试用不计入进度。':'自评结果计入今日进度，卡壳可一键留到平板。'}</p>
  ${chooser()}
- <div class="actions">${!session.end&&!session.preview?btn('watchFlag',icon('book-marked',16)+'留到平板深挖','soft'):''}${p.watchDeck?.cards?.length?btn('watchCustom',icon('sparkles',16)+(p.watchDeck.fromTeacher?'老师推题：':'我的小工具：')+esc(p.watchDeck.title),'soft'):''}${live?'':btn('device:tablet','在平板上继续'+icon('arrow-right',17),'text')}</div>`}
+ <div class="actions">${!session.end&&!session.preview?btn('watchFlag',icon('book-marked',16)+'留到平板深挖','soft'):''}${p.watchDeck?.cards?.length?btn('watchCustom',icon('sparkles',16)+(p.watchDeck.fromTeacher?'老师推题：':'我的小工具：')+esc(p.watchDeck.title),'soft'):''}${!live?btn('screenlessWeak',icon('headphones',16)+'转无屏听练','text'):''}${live?'':btn('device:tablet','在平板上继续'+icon('arrow-right',17),'text')}</div>`}
  </div></div>`
 }
 const reader=narrator(()=>p,toast,()=>{
@@ -502,19 +506,53 @@ function safetyInfo(){
  <div class="actions">${btn('helpNow','我需要帮助','soft')}${btn('close','知道了','primary')}</div>`)
 }
 function onlineAI(){return canGenerate&&canChat(p)}
+async function pushWatchDeckData(deckData){
+ if(live)return live.send({type:'pushWatchDeck',title:deckData.title,cards:deckData.cards})
+ p.watchDeck={...deckData,updatedAt:Date.now()};save()
+ return '已同步《'+deckData.title+'》（'+deckData.cards.length+' 张卡）到本地手表预览。'
+}
+function startScreenlessWeak(){
+ const targetDev=live?.device?(['audio','bear'].includes(live.device)?live.device:null):!blocked(state,p,'bear')?'bear':!blocked(state,p,'audio')?'audio':null
+ if(!targetDev)return toast(live?'请在已配对的小帆玩偶音响或耳机端打开无屏听练。':'今日听练时间也已用完或设备已暂停，先好好休息吧！')
+ const rows=[],deckIds=new Set()
+ for(const f of (p.watchFlags||[]).filter(x=>!x.resolved&&Array.isArray(x.row)&&x.row[0]&&x.row[1])){
+  if(!rows.some(r=>r[0]===f.row[0])){rows.push(f.row.slice(0,3));if(f.deck)deckIds.add(f.deck)}
+ }
+ for(const x of entries(p).filter(item=>item.stage<2&&Array.isArray(item.row)&&item.row[0]&&item.row[1])){
+  if(rows.length>=8)break
+  if(!rows.some(r=>r[0]===x.row[0])){rows.push(x.row.slice(0,3));if(x.deck)deckIds.add(x.deck)}
+ }
+ dialog.close();companion=false;dark=false;stopFocus()
+ device=targetDev
+ history.replaceState(null,'','#'+device)
+ if(!rows.length){
+  const fallback=p.apps.find(x=>x.type==='words')||p.apps[0]
+  if(!fallback){companion=device==='bear';render();return}
+  begin({...fallback,focus:'weak',target:device})
+  toast('已切到'+devices[device][1]+'无屏听练！')
+  return
+ }
+ const singleDeck=deckIds.size===1?[...deckIds][0]:null
+ if(singleDeck&&decks[singleDeck]?.type==='words'){
+  const wordApp=makeApp('words',{id:'weak-listen',name:'薄弱词无屏听练',deck:singleDeck,mode:'meaning',context:'sentence',target:device,goal:rows.length})
+  begin(wordApp,'meaning',rows,rows.length)
+ }else{
+  p.decks['weak-listen']={type:'cards',name:'薄弱项无屏听练',rows}
+  const cardApp=makeApp('cards',{id:'weak-listen',name:'薄弱项无屏听练',deck:'weak-listen',mode:'flip',target:device,goal:rows.length})
+  begin(cardApp,'flip',rows,rows.length)
+ }
+ window.scrollTo(0,0)
+ toast('已转入'+devices[device][1]+'无屏听练（共 '+rows.length+' 题，不占屏幕时间）')
+}
 const studio=makeStudio({person:()=>p,state,save,speak,silence,toast,online:onlineAI,hold:safetyHold,
  submitShared:live?(work,project)=>live.send({type:'submit',work,project}):null,
- pushWatch:async deck=>{
-  if(live)return live.send({type:'pushWatchDeck',title:deck.title,cards:deck.cards})
-  p.watchDeck={...deck,updatedAt:Date.now()};save()
-  return '已同步《'+deck.title+'》（'+deck.cards.length+' 张卡）到本地手表预览。'
- }})
+ pushWatch:pushWatchDeckData})
 function readQuestion(){silence();speak([device==='watch'&&session.mode==='spell'?session.row[1]:session.row[0]])}
 function skip(delta){
  silence()
  if(session.end)return
  if(session.result!==null){next();return}
- if(session.step>0||session.queue){toast('当前在专项练习中，请先完成本题');return}
+ if(session.step>0||session.fix){toast('当前在专项练习中，请先完成本题');return}
  const a={...active(),mode:session.mode},rows=audioRows(a)
  const i=rows.findIndex(r=>r[0]===session.row[0])
  session.row=rows[(i+delta+rows.length)%rows.length]
@@ -526,10 +564,10 @@ function orderedRows(a,priority){
  return [...priority,...pool(a,p).filter(r=>!seen.has(r[0]))]
 }
 function audioRows(a){
- return session.samples||orderedRows(a,session.priority)
+ return session.samples||session.queue||orderedRows(a,session.priority)
 }
 function audioLimit(){
- return Math.min(p.audio?.total||5,active().goal,audioRows(active()).length)
+ return Math.min(p.audio?.total||5,session.queue?.length||active().goal,audioRows(active()).length)
 }
 function play(intro=false,round=0){
  if(session.end)return
@@ -551,7 +589,8 @@ function play(intro=false,round=0){
   render()
   speechTimer=setTimeout(()=>{
    playback=false
-   if(round+1>=audioLimit()||session.queue||session.step>0||round+1>=pool({...active(),mode:session.mode},p).length){render();toast('跟读结束，可以回到平板做题。');return}
+   const maxRows=audioRows({...active(),mode:session.mode}).length
+   if(round+1>=audioLimit()||session.fix||session.step>0||round+1>=maxRows){render();toast('跟读结束，可以回到平板做题。');return}
    skip(1);play(false,round+1)
   },1800)
  })
@@ -795,8 +834,11 @@ function render(){
  if(locked){
   silence();stopFocus();disposeRecording();club.exit();dialog.close();dark=false
   const req=p.timeRequest?.day===today()?p.timeRequest:null
+  const canSound=!restricted()&&(!blocked(state,p,'bear')||!blocked(state,p,'audio'))
+  const screenlessOffer=locked==='今天的屏幕时间已用完'&&canSound
+   ?(!live?`<div class="tcActions">${btn('screenlessWeak',icon('paw-print',16)+'切换小帆玩偶/耳机无屏听练薄弱项（不占屏幕）','primary')}</div>`:'<p>护眼提示：今日听练时长仍开放，可拿起已配对的小帆玩偶音响或耳机继续无屏复习。</p>'):''
   const negotiate=locked==='今天的屏幕时间已用完'
-   ?(req?`<p>${req.status==='pending'?'已向家长发出礼貌申请，请耐心等待回复…':'家长建议今天先让眼睛休息，明天再继续吧！'}</p>`
+   ?screenlessOffer+(req?`<p>${req.status==='pending'?'已向家长发出礼貌申请，请耐心等待回复…':'家长建议今天先让眼睛休息，明天再继续吧！'}</p>`
     :`<p>还差一点点想收个尾？每天可向家长礼貌申请 1 次：</p><div class="tcActions">${timeRequestChoices.map((c,i)=>btn('requestTime:'+i,c,'soft')).join('')}</div>`):''
   const options=connectionError?'':(!restricted()&&!live?btn('page:parent','家长端','soft')+(demo?btn('page:school','学校端','soft'):'')+btn('device:audio','耳机','soft')+btn('device:tablet','平板','soft'):'')+
    (!restricted()&&!blocked(state,p,device)?btn('home','回到首页','primary'):'')+
@@ -975,7 +1017,7 @@ function runCorrections(list,task){
 function handle(action,id){
  if(connectionError)return
  if(live&&['profile','switch','fresh','newBlank','pair','empty'].includes(action))return
- if(lockReason()&&!['page','device','home','exitTrial','requestTime'].includes(action))return
+ if(lockReason()&&!['page','device','home','exitTrial','requestTime','screenlessWeak'].includes(action))return
  if(action==='exitTrial'&&demo&&visitingClass){
   visitingClass=false;refreshLesson(true);go('tablet','teacher');return
  }
@@ -989,6 +1031,23 @@ function handle(action,id){
    case 'book-topic':bookTopic=id;bookTab='all';render();break
    case 'book-practice':runCorrections(entries(p).filter(x=>x.stage<2&&x.available&&(bookTopic==='all'||x.group===bookTopic)).slice(0,5));break
    case 'book-one':runCorrections(entries(p).filter(x=>x.i===+id));break
+   case 'book-pushWatch':{
+    let deckData
+    try{deckData=buildMistakeWatchDeck(p,entries(p))}catch(err){return toast(err.message)}
+    if(!deckData)return toast('当前没有待巩固的错题或手表卡壳题。')
+    pushWatchDeckData(deckData).then(msg=>{render();toast(msg)}).catch(err=>toast(err.message))
+    break
+   }
+   case 'book-variant':{
+    const target=entries(p).find(x=>x.i===+id)
+    if(!target)break
+    const vars=generateMathVariants(target.row[0],2)
+    if(!vars.length)return toast('这道题暂不支持自动生成算式变式。')
+    const varApp=makeApp('math',{id:'math-variants',name:(target.skill||'数学')+' · 变式微练',deck:target.deck==='decimal'?'decimal':'numbers',mode:'times',goal:vars.length})
+    dialog.close();begin(varApp,'times',vars,vars.length);window.scrollTo(0,0)
+    toast('已生成 '+vars.length+' 道同考点变式题，试试看真懂了吗！')
+    break
+   }
    case 'book-share':modal('家校联动',familyModal(p));break
    case 'book-preview':{
     pendingReport=report(p,id)
@@ -1057,6 +1116,24 @@ function handle(action,id){
    save();render();if(dialog.open)showMethod(id);break
   }
   case 'trial':case 'remix':remix(shared(id),action==='trial');break
+  case 'shelfWatch':{
+   const r=shared(id)
+   if(!r)break
+   let deckData
+   try{deckData=recipeToWatchDeck(r,p)}catch(err){return toast(err.message)}
+   if(!deckData)return toast('这份方法暂时无法转为手表卡组。')
+   pushWatchDeckData(deckData).then(msg=>{dialog.close();render();toast(msg)}).catch(err=>toast(err.message))
+   break
+  }
+  case 'artWatch':{
+   const art=(state.artworks||[]).find(w=>w.id===id&&w.status==='approved')
+   if(!art)break
+   const deckData=extractWatchDeck(art.project)
+   if(!deckData)return toast('这件作品没有问答卡片，可在平板上直接体验。')
+   pushWatchDeckData(deckData).then(msg=>{render();toast(msg)}).catch(err=>toast(err.message))
+   break
+  }
+  case 'screenlessWeak':startScreenlessWeak();break
   case 'link':if(canChat(p))copyMethod(shared(id));else toast('请和大人一起使用自己的练习。');break
   case 'join':{
    if(!incoming)break
@@ -1162,8 +1239,10 @@ function handle(action,id){
   case 'watchTab':stopFocus();watchTab=id;render();break
   case 'watchCustom':{
    if(!p.watchDeck?.cards?.length)return toast('还没有同步到手表的小工具，先在 SAIL Studio 生成并同步吧。')
-   const customApp=makeApp('cards',{id:'watch-custom',name:p.watchDeck.title,deck:'watch-custom',mode:'flip',goal:p.watchDeck.cards.length})
-   begin(customApp,'flip',p.watchDeck.cards.map(c=>[c[0],c[1],c[4]||'']),p.watchDeck.cards.length)
+   const rows=p.watchDeck.cards.map(c=>[c[0],c[1],c[4]||''])
+   p.decks['watch-custom']={type:'cards',name:p.watchDeck.title,rows}
+   const customApp=makeApp('cards',{id:'watch-custom',name:p.watchDeck.title,deck:'watch-custom',mode:'flip',goal:rows.length})
+   begin(customApp,'flip',rows,rows.length)
    break
   }
   case 'flag-resolve':{

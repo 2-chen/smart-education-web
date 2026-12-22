@@ -608,3 +608,125 @@ test('v11: 五年级数学数感与数量级直觉（缩放陷阱诊断与 AI �
  await new Promise(resolve=>setImmediate(resolve))
  assert.match(prompts[0],/数感自检/)
 })
+
+test('v12: 纸笔与平板错题同构变式微题生成及一键上腕闭环',async()=>{
+ const {generateMathVariants,buildMistakeWatchDeck}=await import('../../docs/variants.js')
+ const {entries}=await import('../../docs/mistake-book.js')
+ const {makeApp,record}=await import('../../docs/model.js?v=school2')
+
+ // 1. Decimal < 1 multiplication variants preserve < 1 multiplier & exact scaled arithmetic
+ const mulVars=generateMathVariants('2.4 × 0.6',2)
+ assert.equal(mulVars.length,2)
+ assert.notEqual(mulVars[0][0],'2.4 × 0.6')
+ assert.notEqual(mulVars[0][0],mulVars[1][0])
+ for(const [expr,ans,tip] of mulVars){
+  const [a,,b]=expr.split(' ')
+  assert.ok(Number(b)>0&&Number(b)<1,'preserves <1 scaling factor')
+  assert.ok(!ans.includes('000000'),'no IEEE-754 float artefacts')
+  assert.ok(Math.abs(Number(a)*Number(b)-Number(ans))<1e-9)
+  assert.match(tip,/数感预判/)
+ }
+
+ // 2. Decimal < 1 division variants guarantee terminating exact quotient & < 1 divisor
+ const divVars=generateMathVariants('1.44 ÷ 0.6',2)
+ assert.equal(divVars.length,2)
+ for(const [expr,ans,tip] of divVars){
+  const [a,,b]=expr.split(' ')
+  assert.ok(Number(b)>0&&Number(b)<1,'preserves <1 divisor')
+  assert.ok(Math.abs(Number(a)/Number(b)-Number(ans))<1e-9,'exact terminating quotient')
+  assert.ok(Number(ans)>Number(a),'quotient greater than dividend')
+  assert.match(tip,/更大/)
+ }
+
+ // 3. Decimal subtraction preserves tenths borrow
+ const subVars=generateMathVariants('3.4 − 1.7',2)
+ assert.equal(subVars.length,2)
+ for(const [expr,ans] of subVars){
+  const [a,,b]=expr.split(' ')
+  assert.ok(Number(a)>Number(b))
+  assert.ok(Math.abs(Number(a)-Number(b)-Number(ans))<1e-9)
+ }
+
+ // 4. Paper homework mistake + watch-flagged item -> buildMistakeWatchDeck -> Watch sync & customAttempt
+ const {watch,hub,link,send}=setup()
+ const tablet=link('student','tablet')
+ const studentView=structuredClone(hub.exchange(tablet,{}).view.people[0])
+ // Simulate paper homework mistake added via capture.js
+ studentView.paperDeck='paper-1'
+ studentView.decks['paper-1']={type:'cards',name:'纸面错题',rows:[['1.44 ÷ 0.6','2.4','被除数和除数小数点同时右移一位']]}
+ record(studentView,makeApp('cards',{id:'paper-1',name:'纸面错题',deck:'paper-1',mode:'write'}),
+  ['1.44 ÷ 0.6','2.4','被除数和除数小数点同时右移一位'],false,'write',false,
+  {external:true,course:'数学',skill:'小数除法',subject:'cards',response:'24'})
+ studentView.watchFlags=[{id:'wf1',deck:'earth',row:['recycle','回收利用','We recycle paper.'],label:'recycle',day:'2026-05-18',resolved:false}]
+
+ const deckData=buildMistakeWatchDeck(studentView,entries(studentView))
+ assert.ok(deckData&&deckData.cards.length>=3)
+ assert.ok(deckData.cards.some(c=>c[0]==='recycle'&&c[1]==='回收利用'))
+ assert.ok(deckData.cards.some(c=>c[0]==='1.44 ÷ 0.6'&&c[1]==='2.4'))
+ assert.ok(deckData.cards.some(c=>c[0].startsWith('[变式] ')),'interleaves isomorphic math variant')
+ for(const card of deckData.cards){
+  assert.equal(new Set([card[1],card[2],card[3]]).size,3,'three distinct options per watch card')
+  assert.ok(card[4].length>0,'non-empty hint prevents cross-card digit concatenation')
+ }
+
+ // Push mistake+variant deck to paired Watch and complete practice
+ send(tablet,{type:'pushWatchDeck',title:deckData.title,cards:deckData.cards})
+ const pulled=watch({dial:1,wantDeck:1})
+ assert.equal(pulled.cdeck.t,'错题与变式微练')
+ assert.equal(pulled.cdeck.cards.length,deckData.cards.length)
+ const practiced=watch({dial:1,id:'2222222222222222',action:{type:'customAttempt',deckVer:pulled.cdeck.v,index:0,ok:true}})
+ assert.equal(practiced.accepted,true)
+})
+
+test('v12: 屏幕时长耗尽后小帆玩偶音响与耳机独立无屏听练分流',()=>{
+ let now=new Date(2026,4,18,19,0).getTime()
+ const hub=createNetwork(()=>now)
+ const link=(role,device)=>hub.join(hub.issue({role,device}))
+ const parent=link('parent')
+ const tablet=link('student','tablet')
+ const bear=link('student','bear')
+ const earphones=link('student','audio')
+ const watchTok=link('student','watch')
+ const watch=(body={})=>hub.exchange(watchTok,{watch:1,...body})
+
+ // Set screen limit = 5 min, sound limit = 20 min
+ hub.exchange(parent,{id:'a000000000000001',action:{type:'limits',screen:5,sound:20,create:true,games:true,bed:'',wake:''}})
+ for(let i=0;i<105;i++){
+  now+=3000
+  hub.exchange(tablet,{active:true})
+ }
+ // Screen devices (Watch & Tablet) are now locked for eye protection
+ assert.equal(watch({dial:1}).lock,'今天的屏幕时间已用完')
+ assert.throws(()=>hub.exchange(tablet,{id:'a000000000000002',action:{type:'attempt',deck:'earth',mode:'meaning',row:0,ok:true,hint:false,partial:false,completedOK:true,self:false}}))
+
+ // Screenless devices (Bear Speaker & Earphones) remain open under independent sound quota!
+ const resBear=hub.exchange(bear,{active:true,id:'a000000000000003',action:{type:'listen',deck:'earth'}})
+ const resAudio=hub.exchange(earphones,{active:true,id:'a000000000000004',action:{type:'listen',deck:'decimal'}})
+ assert.ok(resBear.view.people[0].listens.some(l=>l.device==='bear'&&l.deck==='earth'))
+ assert.ok(resAudio.view.people[0].listens.some(l=>l.device==='audio'&&l.deck==='decimal'))
+})
+
+test('v12: SAIL Commons 共创方法与班级过审作品一键转手表卡组',async()=>{
+ const {setup:setupShelf,details,shareLink}=await import('../../docs/commons.js')
+ const {recipeToWatchDeck}=await import('../../docs/variants.js')
+ const {extractWatchDeck}=await import('../../docs/watch-deck.js')
+ const {watch,hub,link,send}=setup()
+ const tablet=link('student','tablet')
+ const state=structuredClone(hub.exchange(tablet,{}).view)
+ setupShelf(state)
+ const student=state.people[0]
+ const recipeItem=state.shelf[0]
+ const html=details(state,student,recipeItem)
+ assert.match(html,/shelfWatch:/)
+ assert.match(shareLink(state,recipeItem),/#method=/)
+
+ const deckFromShelf=recipeToWatchDeck(recipeItem,student)
+ assert.ok(deckFromShelf&&deckFromShelf.cards.length>=3)
+ send(tablet,{type:'pushWatchDeck',title:deckFromShelf.title,cards:deckFromShelf.cards})
+ const pulled=watch({dial:1,wantDeck:1})
+ assert.equal(pulled.cdeck.v,deckFromShelf.version)
+
+ const approvedProject={title:'环保快问快答',theme:'ocean',icon:'🌍',lines:['page|main|环保','ask|protect the Earth|保护地球|Unit 6 核心短语','ask|save energy|节约能源|随手关灯']}
+ const artDeck=extractWatchDeck(approvedProject)
+ assert.equal(artDeck.cards.length,2)
+})

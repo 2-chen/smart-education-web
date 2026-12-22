@@ -1,6 +1,7 @@
 import {decks,types,makeApp,today,decimalMethod,blankSentence} from './model.js?v=school2'
 import {btn,icon,esc,select,empty,download} from './ui.js'
 import {diagnoseMagnitude} from './number-sense.js'
+import {hasMathVariant} from './variants.js'
 
 const groupID=s=>Array.from(s).map(c=>c.codePointAt(0).toString(16)).join('-')
 const stages=['待订正','待巩固','已掌握']
@@ -96,7 +97,7 @@ export function book(p,tab,topic){
  const flagged=(p.watchFlags||[]).filter(f=>!f.resolved)
  const list=items.filter(i=>(tab==='all'||String(i.stage)===tab)&&(topic==='all'||topic===i.group))
  const top=groups.filter(g=>g.open).sort((a,b)=>b.open-a.open).slice(0,3)
- return `<div class="title bookHead"><h1>错题本</h1><div class="bookButtons">${btn('outside',icon('plus',16)+'添加错题','soft')}${btn('book-share',icon('share-2',16)+'家校联动','soft')}${active.some(x=>x.available)?btn('book-practice','复练薄弱项','primary'):''}</div></div>
+ return `<div class="title bookHead"><h1>错题本</h1><div class="bookButtons">${btn('outside',icon('plus',16)+'添加错题','soft')}${btn('book-share',icon('share-2',16)+'家校联动','soft')}${active.length||flagged.length?btn('book-pushWatch',icon('watch',16)+'错题+变式上腕','soft')+btn('screenlessWeak',icon('headphones',16)+'转无屏听练','soft'):''}${active.some(x=>x.available)?btn('book-practice','复练薄弱项','primary'):''}</div></div>
  ${flagged.length?'<section class="panel"><div class="title"><h2>'+icon('watch',18)+' 手表带回的卡壳题</h2><small>'+flagged.length+' 题待在平板深挖</small></div>'+flagged.map(f=>`<div class="row"><div class="grow"><b>${esc(f.row[0])}</b><small>${esc(f.row[1])}${f.row[2]?' · '+esc(f.row[2]):''} · ${esc(f.day)}</small></div><div class="bookButtons">${btn('flag-practice:'+f.id,'立即复练','primary')}${btn('flag-studio:'+f.id,'做成复习工具','soft')}${btn('flag-resolve:'+f.id,'已弄懂','text')}</div></div>`).join('')+'</section>':''}
  ${p.responses?.length?'<section class="panel"><h2>家校反馈</h2>'+notes(p)+'</section>':''}
  ${items.length?`<section class="panel bookTop"><div class="title"><h2>知识点总结</h2><small>已掌握 ${items.length-active.length} / ${items.length} 项</small></div>
@@ -109,7 +110,7 @@ export function book(p,tab,topic){
  <small>${esc(x.name)} · ${x.stage?'最近订正 '+x.last:'待复练'}${x.response?'　当时的答案　'+esc(x.response):''}</small>
  ${diagnosis(x)?'<p class="diagnosis">'+esc(diagnosis(x))+'</p>':''}
  <div class="title"><details><summary>核对答案和方法</summary><p>${esc(x.row[0])}　${esc(x.row[1])}<br>${esc(x.deck==='decimal'?decimalMethod(x.row):x.row[2]||x.tip)}</p></details>
- ${x.available?btn('book-one:'+x.i,'再练一次','soft'):'<small>资料已移除</small>'}</div></article>`).join(''):empty('这一组暂时没有错题。')}`:empty('练习中答错或点「暂时不会」的题，会按知识点收进这里。')}
+ ${x.available?'<div class="bookButtons">'+(hasMathVariant(x.row[0])?btn('book-variant:'+x.i,icon('sparkles',15)+'练变式','soft'):'')+btn('book-one:'+x.i,'再练一次','soft')+'</div>':'<small>资料已移除</small>'}</div></article>`).join(''):empty('这一组暂时没有错题。')}`:empty('练习中答错或点「暂时不会」的题，会按知识点收进这里。')}
  `
 }
 export function practiceApp(x){

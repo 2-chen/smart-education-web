@@ -143,7 +143,7 @@ python3 watch/pack.py
 
 ## 实现与资料
 
-- 界面采用与 docs/app.js 的 watch() 对应的翻卡流程、SAIL 标志及为 AMOLED 设计的深色主题。固件直接绘制 RGB565，使用微雪 Arduino_GFX、CO5300 和 FT3168。英语读音由 FFmpeg 的 Flite slt 合成。数学解法从题目中的两个因数生成。暂未支持自建题库、创作台应用和其他型号的手表。
+- 界面采用与 docs/app.js 的 watch() 对应的翻卡与三选一流程、SAIL 标志及为 AMOLED 设计的纯黑省电主题（含像素微移防烧屏与连续用屏护眼休息）。固件直接绘制 RGB565，使用微雪 Arduino_GFX、CO5300、FT3168 与 QMI8658 抬腕亮屏驱动。英语读音由 FFmpeg 的 Flite slt 合成，数学与英语支持数感估算及自然拼读支架，并支持同步 SAIL Studio 创作小工具、错题变式微练卡组、共创书架方法及教师全班热身卡（含错题换位重练与 NVS 断电持久化）。
 - /sync 增加 watch=1 的精简 JSON 消息。设备和服务器以题库摘要校验行号，沿用现有的自评、时间额度、暂停与重复提交保护。修改演示题库后请重新生成素材并升级固件。
 - wake_model.py 校验 ESP-SR v1.9.5（8e2601e838fc6e16689654fb2361aaa2785cc653）的 mn6_cn 文件并生成单条命令表，许可见 LICENSE-ESP-SR。模型内嵌在 USB 和 OTA 应用镜像中，沿用 13 MB 双应用分区，不需要另刷模型。重新构建时需保留 ESP_SR 目录。
 - es8311.c、es8311.h、es8311_reg.h 来自上方固定版本的 examples/arduino/examples/08_ES8311，遵循 Apache-2.0，见 LICENSE-ES8311。Noto 字体许可见 LICENSE-font。vendor/esptool.js 对应 Espressif esptool-js 0.7.1 的原始 bundle.js。可使用 npm ci --prefix watch --ignore-scripts 安装锁定版本并与 watch/node_modules/esptool-js/bundle.js 比较。

@@ -23,7 +23,7 @@ export function creations(p){
 export function sharedWorks(state,p){
  const items=(state.artworks||[]).filter(w=>!projectRisk(w.project))
  const own=items.filter(w=>w.author===p.author&&w.status!=='approved')
- const rows=items.filter(w=>w.status==='approved').map(w=>'<div class="sharedTile">'+tile(w.project,'fork:'+w.id)+(p.author===w.author?btn('withdrawArt:'+w.id,'撤回','text'):btn('reportArt:'+w.id,'举报','text'))+'</div>')
+ const rows=items.filter(w=>w.status==='approved').map(w=>'<div class="sharedTile">'+tile(w.project,'fork:'+w.id)+(extractWatchDeck(w.project)?btn('artWatch:'+w.id,icon('watch',15)+'同步到手表','soft'):'')+(p.author===w.author?btn('withdrawArt:'+w.id,'撤回','text'):btn('reportArt:'+w.id,'举报','text'))+'</div>')
  const statuses={pending:'等待老师审核',reported:'暂时隐藏，等待复核',returned:'请修改后再提交'}
  return !rows.length&&!own.length?'':`<section class="projectList"><h2>创作室 · 共创作品</h2><div>${rows.join('')}${own.map(w=>'<div class="sharedTile">'+tile(w.project,'project:'+w.work)+'<small>'+esc(statuses[w.status]||'请重新送审')+(w.status==='returned'?' · '+esc(reasons[w.reason]||reasons.other):'')+'</small>'+btn('withdrawArt:'+w.id,'撤回','text')+'</div>').join('')}</div></section>`
 }

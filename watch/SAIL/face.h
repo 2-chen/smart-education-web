@@ -466,23 +466,30 @@ struct Face : Controls {
     if(c.cards.empty()){top("我的小工具");label("在 SAIL Studio 同步作品到手表",240,23,muted);return;}
     if(c.done){
       top(c.title);
+      int total=std::max(1,int(c.cards.size()));
       ring(205,196,0,6.29f,soft);
-      ring(205,196,0,6.29f*c.right/std::max(1,int(c.cards.size())),mint);
+      if(c.right+c.fixed>0)ring(205,196,0,6.29f*std::min(total,c.right+c.fixed)/total,lilac);
+      if(c.right>0)ring(205,196,0,6.29f*c.right/total,mint);
       label(std::to_string(c.right)+"/"+std::to_string(c.cards.size()),178,38);
-      label("小工具完成",221,23,mint);
+      label(c.retryIndices.empty()?"小工具完成":"首答正确",221,23,c.retryIndices.empty()?mint:muted);
+      if(!c.retryIndices.empty()){
+        disc(72,309,6,lilac);label("补对 "+std::to_string(c.fixed)+" 题",308,23,ink,141);
+        disc(231,309,6,apricot);label("待练 "+std::to_string(int(c.retryIndices.size())-c.fixed)+" 题",308,23,ink,300);
+      }
       button(A::CustomDeck,"再练一遍",366,280,accent,205,72);
       return;
     }
     const auto &card=c.cards[c.index];
-    top(c.title,std::to_string(c.index+1)+" / "+std::to_string(c.cards.size()),blue);
-    bar(112,c.index+1,int(c.cards.size()),blue);
+    unsigned headTone=c.retrying?apricot:blue;
+    top(c.retrying?"错题再试":c.title,std::to_string(c.currentStep())+" / "+std::to_string(c.totalSteps()),headTone);
+    bar(112,c.currentStep(),std::max(1,c.totalSteps()),headTone);
     if(!c.answered){
       label(card.q,170,29,white,205,360);
       for(int i=0;i<3;i++){
         int y=261+84*i;
         tile(205,y,352,74,28,soft);
-        disc(72,y,22,0x1d3954);
-        label(Text(1,'A'+i),y,23,blue,72);
+        disc(72,y,22,c.retrying?0x412b1f:0x1d3954);
+        label(Text(1,'A'+i),y,23,headTone,72);
         label(card.option(c.order[i]),y,29,white,222,244);
         add(static_cast<A>(int(A::ChoiceA)+i),205,y,352,74);
       }
@@ -496,7 +503,7 @@ struct Face : Controls {
       if(!s.flagged)add(A::FlagTablet,327,170,128,60);
       label(c.correct?"答对了":"正确答案 · "+card.a,238,29,tone);
       label(card.hint.empty()?"核对思路再试下一题":card.hint,312,23,ink,205,346);
-      button(A::Next,c.index+1>=int(c.cards.size())?"看结果":"下一题",434,280,accent,205,72);
+      button(A::Next,c.isLastStep()?"看结果":c.entersRetryNext()?"错题再试":"下一题",434,280,accent,205,72);
     }
   }
   void groupRow(A a,int y,const Text &text,unsigned c,bool on=false){

@@ -217,4 +217,21 @@ int main(){
   f.paired=true;f.online=false;f.lock="";f.offlineReady=true;f.policy=cpol;
   f.calendar={20260518,8*3600+25*60};assert(!f.portableOffline()&&f.blocked());
   f.calendar={20260518,8*3600+55*60};assert(f.portableOffline()&&!f.blocked());
+  // v12 CustomDeck missed-card retry with guaranteed shifted correct-option slot
+  f.paired=false;f.offlineReady=false;
+  s=Study{};s.custom.version="v12deck1";s.custom.title="错题变式";
+  s.custom.cards={{"2.4 × 0.6","1.44","14.4","0.144","乘小于1积变小"},{"recycle","回收","浪费","砍伐","re-cycle"}};
+  f.navigate(s,A::CustomDeck,5);assert(s.page==Page::Custom&&!s.custom.retrying);draw();
+  int oldCorrectSlot=0,wrongTap=0;
+  for(int k=0;k<3;k++){if(s.custom.order[k]==0)oldCorrectSlot=k;else wrongTap=k;}
+  assert(s.custom.pick(wrongTap)&&!s.custom.correct&&s.custom.retryIndices.size()==1);draw();
+  s.custom.nextCard(9);assert(!s.custom.retrying&&s.custom.index==1);draw();
+  int rightTap1=0;for(int k=0;k<3;k++)if(s.custom.order[k]==0)rightTap1=k;
+  assert(s.custom.pick(rightTap1)&&s.custom.correct&&s.custom.entersRetryNext());draw();
+  // Next advances into retry pass for card 0 with correct option moved away from oldCorrectSlot!
+  s.custom.nextCard(oldCorrectSlot*6); // Even if seed tries to put 0 back at oldCorrectSlot, shuffle shifts it
+  assert(s.custom.retrying&&s.custom.index==0&&s.custom.order[oldCorrectSlot]!=0);draw();
+  int retryRight=0;for(int k=0;k<3;k++)if(s.custom.order[k]==0)retryRight=k;
+  assert(s.custom.pick(retryRight)&&s.custom.fixed==1&&s.custom.right==1&&s.custom.isLastStep());draw();
+  s.custom.nextCard(1);assert(s.custom.done);draw();
 }

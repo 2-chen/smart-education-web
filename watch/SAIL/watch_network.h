@@ -344,6 +344,7 @@ public:
     connectWifi();
   }
   void saveUI(const Face &face){prefs.putUInt("ui3",face.prefs.packed());}
+  void saveDaily(const Study &s){prefs.putBytes("daily4",&s.journal,sizeof(s.journal));}
   void reset(){
     prefs.clear();prefs.end();
     WiFi.disconnect(true,true);delay(100);ESP.restart();

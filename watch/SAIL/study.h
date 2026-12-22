@@ -62,26 +62,73 @@ struct CustomCard {
 struct CustomDeck {
   std::string version,title,wanted;
   std::vector<CustomCard> cards;
-  int index=0,right=0,selected=-1,order[3]={0,1,2};
-  bool answered=false,correct=false,done=false;
+  std::vector<int> retryIndices,priorSlots;
+  int index=0,cursor=0,right=0,retried=0,fixed=0,selected=-1,order[3]={0,1,2};
+  bool answered=false,correct=false,retrying=false,done=false;
   void start(unsigned seed){
     if(cards.empty())return;
-    index=0;right=0;done=false;
-    shuffle(seed);
+    index=0;cursor=0;right=0;retried=0;fixed=0;
+    retryIndices.clear();priorSlots.clear();
+    retrying=false;done=false;
+    shuffle(seed,-1);
   }
-  void shuffle(unsigned seed){
+  void shuffle(unsigned seed,int avoidCorrectPos=-1){
     answered=false;correct=false;selected=-1;
     unsigned pos=seed%3,step=1+(seed/3)%2;
     for(unsigned i=0;i<3;i++)order[i]=(pos+i*step)%3;
+    if(avoidCorrectPos>=0&&avoidCorrectPos<3&&order[avoidCorrectPos]==0){
+      std::swap(order[avoidCorrectPos],order[(avoidCorrectPos+step)%3]);
+    }
   }
-  void pick(int i){
-    if(answered||done||i<0||i>=3||index>=int(cards.size()))return;
+  bool pick(int i){
+    if(answered||done||i<0||i>=3||index<0||index>=int(cards.size()))return false;
     selected=order[i];correct=(selected==0);answered=true;
-    if(correct)right++;
+    if(retrying){
+      if(correct)fixed++;
+    }else{
+      if(correct)right++;
+      else{
+        int oldPos=0;
+        for(int k=0;k<3;k++)if(order[k]==0)oldPos=k;
+        retryIndices.push_back(index);
+        priorSlots.push_back(oldPos);
+      }
+    }
+    return true;
+  }
+  int currentStep()const{return retrying?retried+1:cursor+1;}
+  int totalSteps()const{return retrying?int(retryIndices.size()):int(cards.size());}
+  bool entersRetryNext()const{
+    return !retrying&&cursor+1>=int(cards.size())&&!retryIndices.empty();
+  }
+  bool isLastStep()const{
+    if(retrying)return retried+1>=int(retryIndices.size());
+    return cursor+1>=int(cards.size())&&retryIndices.empty();
   }
   void nextCard(unsigned seed){
-    if(index+1>=int(cards.size())){done=true;return;}
-    index++;shuffle(seed);
+    if(done)return;
+    if(!retrying){
+      if(cursor+1<int(cards.size())){
+        cursor++;index=cursor;
+        shuffle(seed,-1);
+        return;
+      }
+      if(!retryIndices.empty()){
+        retrying=true;retried=0;
+        index=retryIndices[0];
+        shuffle(seed,priorSlots[0]);
+        return;
+      }
+      done=true;
+      return;
+    }
+    if(retried+1<int(retryIndices.size())){
+      retried++;
+      index=retryIndices[retried];
+      shuffle(seed,priorSlots[retried]);
+      return;
+    }
+    done=true;
   }
 };
 struct FocusTimer {

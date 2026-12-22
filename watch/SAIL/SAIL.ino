@@ -140,8 +140,13 @@ void activate(Action a){
     face.navigate(study,a,esp_random());
   }else if(a>=Action::ChoiceA&&a<=Action::ChoiceC){
     if(study.page==Page::Custom){
-      study.custom.pick(int(a)-int(Action::ChoiceA));
-      host.enqueue(study,face,String("{\"type\":\"customAttempt\",\"deckVer\":\"")+study.custom.version.c_str()+"\",\"index\":"+study.custom.index+",\"ok\":"+(study.custom.correct?"true":"false")+"}");
+      if(study.custom.pick(int(a)-int(Action::ChoiceA))){
+        if(!face.paired||face.portableOffline()){
+          study.journal.done++;
+          host.saveDaily(study);
+        }
+        host.enqueue(study,face,String("{\"type\":\"customAttempt\",\"deckVer\":\"")+study.custom.version.c_str()+"\",\"index\":"+study.custom.index+",\"ok\":"+(study.custom.correct?"true":"false")+"}");
+      }
     }else{
       if(!study.subject&&face.quiet())study.revealed=true;
       bool willBeOk=study.order[int(a)-int(Action::ChoiceA)]==0;

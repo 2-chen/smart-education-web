@@ -90,13 +90,13 @@ export function details(state,p,r){
  return `<div class="recipe"><div class="title"><span class="tag">${device(a)}</span>${star(r,p)}</div>
  <b>${esc(line(a))}</b><p>${wordings[r.why]} · 适合${audiences[r.who]}的同学</p>
  <div class="note">${planText(a)}<small>${focusOptions[a.focus]}${a.focus!=='normal'?(pending?' · 你有 '+pending+' 道待复习':' · 你暂无对应错题，先练新题'):''}</small></div>
- <div class="actions">${btn('trial:'+r.id,icon('play',16)+'试一组','soft')}${btn('remix:'+r.id,icon('git-fork',17)+'基于此创作','primary')}</div>
+ <div class="actions">${btn('trial:'+r.id,icon('play',16)+'试一组','soft')}${btn('shelfWatch:'+r.id,icon('watch',16)+'同步到手表','soft')}${btn('remix:'+r.id,icon('git-fork',17)+'基于此创作','primary')}</div>
  <h3>${relatives.length===1?'创作来源':'这个方法是怎么改的'}</h3><div class="branches">${relatives.map(item=>btn('detail:'+item.id,`<small>${item.hidden?'原版已撤回':author(item,p)}</small>${item.hidden?'':esc(titleOf(item))+contribution(state.shelf.find(t=>t.id===item.parent),item)}`,item===r?'current':'',item.hidden?'disabled':'')).join('')}</div>
  ${r.ideas?.length?'<p>改进建议　'+r.ideas.map(k=>ideas[k]).join('、')+'</p>':''}
  <div class="actions">${btn('link:'+r.id,icon('copy',15)+'复制链接','text')}
  ${own(r,p)?btn('retract:'+r.id,'撤回分享','danger'):r.external?btn('retract:'+r.id,'从本机移除','danger'):btn('suggest:'+r.id,'提改进建议','text')}</div></div>`
 }
 export function shareLink(state,r){
- const host=location.hostname==='127.0.0.1'?'https://zhichao-chang.github.io/smart-education-web/':location.origin+location.pathname
+ const host=typeof location==='undefined'||location.hostname==='127.0.0.1'?'https://zhichao-chang.github.io/smart-education-web/':location.origin+location.pathname
  return host+'#method='+pack(state.shelf.filter(s=>!s.hidden),r)
 }
