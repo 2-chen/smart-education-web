@@ -127,7 +127,12 @@ void activate(Action a){
     else host.enqueue(study,face,String("{\"type\":\"flag\",\"deck\":\"")+(study.subject?"decimal":"earth")+"\",\"row\":"+study.row+"}");
     face.navigate(study,a,esp_random());
   }else if(a==Action::TeachDone){
-    host.enqueue(study,face,String("{\"type\":\"teachDone\",\"deck\":\"")+(study.subject?"decimal":"earth")+"\",\"row\":"+study.row+"}");
+    if(study.page==Page::Custom){
+      int focusIdx=study.custom.retryIndices.empty()?0:study.custom.retryIndices[0];
+      host.enqueue(study,face,String("{\"type\":\"teachDone\",\"deck\":\"custom\",\"row\":")+focusIdx+"}");
+    }else{
+      host.enqueue(study,face,String("{\"type\":\"teachDone\",\"deck\":\"")+(study.subject?"decimal":"earth")+"\",\"row\":"+study.row+"}");
+    }
     face.navigate(study,a,esp_random());
   }else if(a==Action::AckNotice&&!face.noticeId.empty()){
     host.enqueue(study,face,String("{\"type\":\"ackNotice\",\"id\":\"")+face.noticeId.c_str()+"\"}");

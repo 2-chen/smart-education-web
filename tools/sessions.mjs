@@ -6,6 +6,7 @@ import {entries,report} from '../docs/mistake-book.js?v=studio1'
 import {roleAction} from '../docs/roles.js?v=campus1'
 import {categories,decide,event,queue,inspect} from '../docs/guardian.js'
 import {validateWatchDeck,extractWatchDeck} from '../docs/watch-deck.js'
+import {buildPersonalizedWatchDeck} from '../docs/variants.js'
 import {awardPoints,redeemPoints,touchStreak,buyFreeze} from '../docs/reward.js?v=school2'
 import {validateProject} from '../docs/program.js'
 import {unique} from '../docs/recipes.js?v=school2'
@@ -141,6 +142,19 @@ export function createNetwork(clock=Date.now,options={}){
      student.watchDeck={...deck,fromTeacher:true,updatedAt:clock()}
     }
     return '已将《'+deck.title+'》（'+deck.cards.length+' 张卡）同步到全班 '+room.people.length+' 位同学的手表。'
+   }
+   if(a.type==='tcPushPersonalized'){
+    const tiers={repair:0,consolidate:0,challenge:0}
+    for(const student of room.people){
+     const built=buildPersonalizedWatchDeck(student,entries(student))
+     const deck=validateWatchDeck(built,inspect)
+     if(student.watchDeck?.version&&student.watchDeck.version!==deck.version){
+      student.watchDeckHistory=[student.watchDeck,...(student.watchDeckHistory||[]).filter(d=>d.version!==student.watchDeck.version)].slice(0,3)
+     }
+     student.watchDeck={...deck,fromTeacher:true,tier:built.tier,updatedAt:clock()}
+     tiers[built.tier]=(tiers[built.tier]||0)+1
+    }
+    return '已按学情分层推送至全班 '+room.people.length+' 块手表（靶向补弱 '+tiers.repair+' 人 · 变式巩固 '+tiers.consolidate+' 人 · 免做拔高 '+tiers.challenge+' 人）。'
    }
    const kid=room.people.find(x=>x.playCode===a.code)
    check(kid)
@@ -294,7 +308,13 @@ export function createNetwork(clock=Date.now,options={}){
    const targetDeck=p.watchDeck?.version===a.deckVer?p.watchDeck:(p.watchDeckHistory||[]).find(d=>d.version===a.deckVer)
    check(targetDeck&&Number.isInteger(a.index)&&a.index>=0&&a.index<targetDeck.cards.length&&typeof a.ok==='boolean')
    const card=targetDeck.cards[a.index]
-   p.logs.push({id:'watch-custom',deck:'custom',name:targetDeck.title,day:today(),row:[card[0],card[1],card[4]],ok:a.ok,mode:'pick',device,subject:'cards',at:clock(),studio:true})
+   const row=[card[0],card[1],card[4]||'']
+   p.decks??={}
+   p.decks.custom??={type:'cards',name:'手表随身卡组',rows:[]}
+   if(!p.decks.custom.rows.some(r=>r[0]===row[0]&&r[1]===row[1])){
+    p.decks.custom.rows=[row,...p.decks.custom.rows].slice(0,120)
+   }
+   p.logs.push({id:'watch-custom',deck:'custom',name:targetDeck.title,day:today(),row,ok:a.ok,mode:'pick',device,subject:'cards',course:targetDeck.fromTeacher?'分层推题':'手表卡组',skill:targetDeck.title,external:true,studio:!targetDeck.fromTeacher,at:clock()})
    touchStreak(p);checkPactProgress(p,awardPoints)
    if(a.ok)awardPoints(p,2)
    p.logs=p.logs.slice(-800)

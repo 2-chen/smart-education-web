@@ -50,7 +50,9 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
   const teaches=(p.teachLogs||[]).slice(0,4).map(t=>row('smile','讲给家人听 · '+esc(t.label),t.day+' · 不录音不打分，口头复述打卡',t.praised?tag('已点赞鼓励',true):'<div class="tcActions">'+button('praise:0:'+t.id,praiseChoices[0],'soft')+button('praise:1:'+t.id,praiseChoices[1],'text')+'</div>')).join('')
   const flags=(p.watchFlags||[]).filter(f=>!f.resolved)
   const flagRow=flags.length?row('watch','手表带回 '+flags.length+' 道卡壳题',flags.slice(0,3).map(f=>esc(f.label)).join('、')+' · 建议在平板端一起深挖',tag('待深挖')):''
-  return req+pact+teaches+flagRow
+  const tierLabel={repair:'靶向补弱层',consolidate:'变式巩固层',challenge:'拔高挑战层'}
+  const deckRow=p.watchDeck?.cards?.length?row('watch','当前腕上卡组 · 《'+esc(p.watchDeck.title)+'》',(p.watchDeck.fromTeacher?'老师分层推送'+(p.watchDeck.tier?'（'+tierLabel[p.watchDeck.tier]+'）':''):'自主错题变式 / 创作同步')+' · 共 '+p.watchDeck.cards.length+' 张微卡',tag('已上腕',true)):''
+  return req+pact+deckRow+teaches+flagRow
  }
  function coaching(p){
   const replies=(p.responses||[]).slice(0,8).map(t=>row(t.role==='parent'?'smile':'graduation-cap',esc(t.message),t.day+' · '+(t.role==='teacher'?'老师布置':'家庭反馈'),t.role==='teacher'?tag(t.done?'已完成':'待复练',t.done):'')).join('')
@@ -66,7 +68,7 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
   const weeks=Array.from({length:7},(_,i)=>history.filter(x=>x.day===today(i-6)).length)
   const pause=button('familyPause',icon(cfg.paused?'play':'pause',15)+(cfg.paused?'恢复全部设备':'暂停全部设备'),'soft')
   const status=blocked(state,p,'tablet')
-  const times=meter('平板与手表',Math.floor(time.screen/60),limit.screen)+meter('耳机与玩偶',Math.floor(time.sound/60),limit.sound)
+  const times=meter('平板与手表',Math.floor(time.screen/60),limit.screen)+meter('耳机与玩偶（今日无屏听练 '+audio+' 次）',Math.floor(time.sound/60),limit.sound)
   const work=(state.artworks||[]).filter(w=>live||w.author===p.author).map(x=>row('sparkles',esc(x.title||x.project?.title||'创作作品'),'已提交作品',tag(stateNames[x.status]||'待复核'))).join('')
   const active=state.devices||[]
   const deviceList=Object.entries(deviceNames).map(([id,t])=>{
@@ -93,7 +95,7 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
     return row(i,v,'近七天 '+attempts.length+' 题次',tag('答对 '+attempts.filter(a=>a.ok).length+' 题',!attempts.length))
    }).join('')
    const d=weeklyDigest(p,state)
-   const digestBlock=block('本周无焦虑成长周报',`<p><b>${esc(d.highlight)}</b></p><p>本周自主练习 ${d.attempts} 题次（较上周 ${d.delta>=0?'+'+d.delta:d.delta}）· 专注 ${d.focusMins} 分钟 · 亲子讲解 ${d.teachCount} 次 · 攻克 ${d.resolvedFlags+d.mastered} 项。</p><p class="cpQuote">下周 5 分钟陪伴建议：${esc(d.nextStep)}</p>`,button('exportDigest','导出成长周报','soft'))
+   const digestBlock=block('本周无焦虑成长周报',`<p><b>${esc(d.highlight)}</b></p><p>本周自主练习 ${d.attempts} 题次（较上周 ${d.delta>=0?'+'+d.delta:d.delta}）· 专注 ${d.focusMins} 分钟 · 无屏听练 ${d.listenCount} 次 · 亲子讲解 ${d.teachCount} 次 · 攻克 ${d.resolvedFlags+d.mastered} 项。</p><p class="cpQuote">下周 5 分钟陪伴建议：${esc(d.nextStep)}</p>`,button('exportDigest','导出成长周报','soft'))
    content=digestBlock+'<div class="cpColumns">'+block('近七天练习量',chart(weeks)+'<p>近七天累计 '+weeks.reduce((a,b)=>a+b,0)+' 题次。关注孩子自身的纵向微进步，不与其他同学做排名对比。</p>')+block('各科学习',detail)+'</div>'+block('创作动态',work||empty('作品提交后，家长可在这里了解审核进度。'))
   }else if(family==='coach')content=coaching(p)
   else if(family==='devices')content='<div class="cpColumns">'+block('我的设备',deviceList+times,pause)+block('家庭规则',controls)+'</div>'
@@ -117,6 +119,7 @@ export function portals({state,person,demo,live,go,render,save,toast,dialog,moda
    row('circle-check','零录音采集与匿名汇总','手表语音唤醒与亲子讲解全程不录音、不上传；校园看板零个人身份信息',tag('已生效'))+
    row('timer','双端护眼与作息硬锁止','全校屏幕上限与家庭休息时段取更短值执行，离线手表本地 RTC 同步生效',tag('已生效')))
   const health=block('全校习惯与手表联动健康',row('timer','今日累计专注学习','含腕上专注与安静陪学（匿名汇总）',tag(sum('focusMins')+' 分钟'))+
+   row('headphones','今日无屏护眼听练','耳机与小帆玩偶音响零蓝光回想跟读',tag(sum('listenCount')+' 次'))+
    row('smile','今日亲子「讲给家人听」','不录音不打分，促进家庭口头复述表达',tag(sum('teachCount')+' 次'))+
    row('watch','手表标疑待讲评热点','已自动汇聚至各班教师端辅助课前精准讲评',tag(sum('watchFlags')+' 题'))+
    row('sparkles','连续航海 2 天以上','温和个人连胜与护航卡机制，无班级排名焦虑',tag(sum('streakActive')+' 人')))

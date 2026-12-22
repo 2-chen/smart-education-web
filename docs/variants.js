@@ -17,7 +17,8 @@ function hashSeed(text){
 }
 
 export function parseMathExpr(expr){
- const m=String(expr??'').trim().match(/^(\d+(?:\.\d+)?)\s*([×*xX÷/+−-])\s*(\d+(?:\.\d+)?)\s*(?:=\s*\??)?$/)
+ const normalized=String(expr??'').replace(/^\[变式\]\s*/,'').trim()
+ const m=normalized.match(/^(\d+(?:\.\d+)?)\s*([×*xX÷/+−-])\s*(\d+(?:\.\d+)?)\s*(?:=\s*\??)?$/)
  if(!m)return null
  const rawOp=m[2]
  const op=['*','x','X'].includes(rawOp)?'×':rawOp==='/'?'÷':rawOp==='-'?'−':rawOp
@@ -282,4 +283,54 @@ export function recipeToWatchDeck(r,p){
   tip:a.deck==='decimal'?decimalMethod(row,true):(row[2]||'按方法提示独立作答。')
  }))
  return rowsToWatchDeck(titleOf(r),rows)
+}
+
+export function classifyStudentTier(p,mistakeItems=[]){
+ const hasFlags=(p?.watchFlags||[]).some(f=>!f.resolved)
+ const open=mistakeItems.filter(x=>x.stage<2)
+ const stage0=open.filter(x=>x.stage===0).length
+ const recent=(p?.logs||[]).filter(l=>!l.sample&&!l.partial).slice(-15)
+ const acc=recent.length?recent.filter(l=>l.completedOK??l.ok).length/recent.length:1
+ if(hasFlags||(stage0>=6&&acc<0.75)||(stage0>=9&&acc<0.85))return 'repair'
+ if(open.length===0||(!hasFlags&&acc>=0.85&&stage0<=9))return 'challenge'
+ return 'consolidate'
+}
+
+export function summarizeClassTiers(people,entriesFn){
+ const counts={repair:0,consolidate:0,challenge:0,total:people.length}
+ for(const p of people){
+  const tier=classifyStudentTier(p,entriesFn(p))
+  counts[tier]++
+ }
+ return counts
+}
+
+export function buildPersonalizedWatchDeck(p,mistakeItems=[],fallbackHotspots=[]){
+ const tier=classifyStudentTier(p,mistakeItems)
+ if(tier==='repair'||tier==='consolidate'){
+  const base=buildMistakeWatchDeck(p,mistakeItems)
+  if(base){
+   const title=tier==='repair'?'专属靶向补弱卡':'专属变式巩固卡'
+   return {...rowsToWatchDeck(title,base.cards.map(c=>[c[0],c[1],c[4]])),tier}
+  }
+ }
+ const challengeRows=[]
+ for(const x of mistakeItems.filter(item=>item.stage<2).slice(0,2)){
+  const formatted=formatEntryForWatch(x)
+  if(formatted[0]&&formatted[1])challengeRows.push(formatted)
+ }
+ for(const h of fallbackHotspots){
+  if(h?.row?.[0]&&h?.row?.[1]&&challengeRows.length<3&&!challengeRows.some(r=>r[0]===h.row[0])){
+   challengeRows.push([h.row[0],h.row[1],h.row[2]||'班级高频易混点，检验是否稳固掌握。'])
+  }
+ }
+ for(const seedExpr of ['3.6 × 0.4','1.68 ÷ 0.7']){
+  const [v]=generateMathVariants(seedExpr,1)
+  if(v)challengeRows.push(['[拔高] '+v[0],v[1],v[2]])
+ }
+ const earthRows=decks.earth?.rows||[]
+ for(const row of earthRows.filter(r=>r[0].includes(' ')||r[0].length>=7).slice(0,2)){
+  challengeRows.push([blankSentence(row),row[0],[phonicsHint(row[0]),row[1]].filter(Boolean).join(' · ')])
+ }
+ return {...rowsToWatchDeck('拔高迁移挑战卡',challengeRows),tier:'challenge'}
 }

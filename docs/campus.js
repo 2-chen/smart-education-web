@@ -112,13 +112,14 @@ export function classSummary(id,room,connected=[]){
  const people=room.people,day=today(),logs=people.flatMap(p=>p.logs.filter(r=>!r.sample&&r.day===day))
  const tasks=people.flatMap(p=>[...p.tasks||[],...p.responses||[]].filter(x=>x.from==='teacher'||x.role==='teacher'))
  const focusMins=people.reduce((s,p)=>s+(p.focus||[]).filter(x=>x.day===day).reduce((a,b)=>a+(b.minutes||0),0),0)
+ const listenCount=people.reduce((s,p)=>s+(p.listens||[]).filter(x=>x.day===day).length,0)
  const teachCount=people.reduce((s,p)=>s+(p.teachLogs||[]).filter(x=>x.day===day).length,0)
  const watchFlags=people.reduce((s,p)=>s+(p.watchFlags||[]).filter(f=>!f.resolved).length,0)
  const streakActive=people.filter(p=>(p.streak?.days||0)>=2).length
  return {id,count:people.length,active:people.filter(p=>p.logs.some(x=>!x.sample&&x.day===day)).length,
   attempts:logs.length,right:logs.filter(x=>x.ok).length,needs:people.reduce((sum,p)=>sum+entries(p).filter(x=>x.stage<2).length,0),
   todo:tasks.length,done:tasks.filter(x=>x.done).length,online:connected.length,
-  focusMins,teachCount,watchFlags,streakActive,
+  focusMins,listenCount,teachCount,watchFlags,streakActive,
   devices:Object.fromEntries(Object.keys(deviceNames).map(d=>[d,connected.filter(s=>s.device===d).length])),
   pending:(room.artworks||[]).filter(x=>x.status==='pending').length,reported:(room.artworks||[]).filter(x=>x.status==='reported').length,
   holds:Object.values(room.protection||{}).reduce((a,b)=>a+b,0),lesson:room.classTry?.until>Date.now()?room.classTry.mode:null,

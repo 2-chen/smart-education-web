@@ -9,6 +9,7 @@ export function weeklyDigest(p,state={}){
  const thisWeek=logs.filter(x=>x.day>=start)
  const prevWeek=logs.filter(x=>x.day>=prevStart&&x.day<=prevEnd)
  const focusMins=(p.focus||[]).filter(x=>x.day>=start).reduce((s,x)=>s+(x.minutes||0),0)
+ const listenCount=(p.listens||[]).filter(x=>x.day>=start).length
  const teachCount=(p.teachLogs||[]).filter(x=>x.day>=start).length
  const flags=p.watchFlags||[]
  const openFlags=flags.filter(f=>!f.resolved).length
@@ -35,6 +36,7 @@ export function weeklyDigest(p,state={}){
   prevAttempts:prevWeek.length,
   delta,
   focusMins,
+  listenCount,
   teachCount,
   openFlags,
   resolvedFlags,
@@ -65,7 +67,7 @@ export function digestHtml(p,state={}){
 <section class="hero"><small>SAIL 无焦虑成长周报 · ${esc(d.period)}</small><h1>${name}的本周高光</h1><p>${esc(d.highlight)}</p></section>
 <div class="grid">
 <div class="card"><small>本周自主练习</small><strong>${d.attempts} 题次</strong><small>${d.delta>=0?'较上周 +'+d.delta+' 题次':'保持轻松节奏'}</small></div>
-<div class="card"><small>连续航海与专注</small><strong>${d.streakDays} 天 / ${d.focusMins} 分钟</strong><small>持有护航冻结卡 ${d.freezes} 张</small></div>
+<div class="card"><small>连续航海与专注</small><strong>${d.streakDays} 天 / ${d.focusMins} 分钟</strong><small>无屏护眼听练 ${d.listenCount} 次 · 护航卡 ${d.freezes} 张</small></div>
 <div class="card"><small>亲子「讲给家人听」</small><strong>${d.teachCount} 次</strong><small>不录音不打分 · 费曼复述</small></div>
 <div class="card"><small>攻克卡壳与积分</small><strong>${d.resolvedFlags+d.mastered} 项</strong><small>当前航海积分 ${d.points} 分</small></div>
 </div>

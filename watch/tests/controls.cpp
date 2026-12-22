@@ -234,4 +234,10 @@ int main(){
   int retryRight=0;for(int k=0;k<3;k++)if(s.custom.order[k]==0)retryRight=k;
   assert(s.custom.pick(retryRight)&&s.custom.fixed==1&&s.custom.right==1&&s.custom.isLastStep());draw();
   s.custom.nextCard(1);assert(s.custom.done);draw();
+  // v13 CustomDeck summary TeachDone + Overview custom deck handoff after daily goal
+  assert(f.contains(A::TeachDone)&&f.contains(A::CustomDeck));
+  f.navigate(s,A::TeachDone,0);assert(s.taught);draw();
+  f.navigate(s,A::CustomDeck,2);assert(!s.taught&&!s.custom.done);
+  f.goal=14;s.journal.done=14;s.page=Page::Overview;draw();
+  assert(f.contains(A::CustomDeck));
 }

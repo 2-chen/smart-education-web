@@ -730,3 +730,42 @@ test('v12: SAIL Commons 共创方法与班级过审作品一键转手表卡组',
  const artDeck=extractWatchDeck(approvedProject)
  assert.equal(artDeck.cards.length,2)
 })
+
+test('v13: 教师端 AI 分层靶向推表（千人千面免做已熟题）与自定义卡组错题回流错题本',async()=>{
+ const {entries}=await import('../../docs/mistake-book.js')
+ const {weeklyDigest}=await import('../../docs/digest.js')
+ const {hasMathVariant}=await import('../../docs/variants.js')
+ const {watch,hub,link,send}=setup()
+ const teacher=link('teacher')
+ const parent=link('parent')
+ const tablet=link('student','tablet')
+ const bear=link('student','bear')
+
+ // Teacher runs 1-click AI differentiated personalized push across the whole class
+ const afterPush=send(teacher,{type:'tcPushPersonalized'})
+ const tiers=new Set(afterPush.people.map(p=>p.watchDeck?.tier))
+ assert.ok(afterPush.people.every(p=>p.watchDeck?.fromTeacher&&p.watchDeck?.cards?.length>=2))
+ assert.ok(tiers.size>=2,'class naturally differentiates into multiple personalized tiers')
+
+ // Paired Watch pulls its personalized deck, misses card 0, and triggers custom teachDone!
+ const pulled=watch({dial:1,wantDeck:1})
+ assert.ok(pulled.cdeck.cards.length>=2)
+ const missedCard=pulled.cdeck.cards[0]
+ assert.equal(watch({dial:1,id:'c300000000000001',action:{type:'customAttempt',deckVer:pulled.cdeck.v,index:0,ok:false}}).accepted,true)
+ assert.equal(watch({dial:1,id:'c300000000000002',action:{type:'teachDone',deck:'custom',row:0}}).accepted,true)
+
+ // Verify missed custom watch card automatically flows back into Tablet Mistake Book with available=true!
+ const studentAfter=hub.exchange(tablet,{}).view.people[0]
+ const bookItems=entries(studentAfter)
+ const customWrong=bookItems.find(x=>x.deck==='custom'&&x.row[0]===missedCard[0])
+ assert.ok(customWrong&&customWrong.available===true&&customWrong.stage===0,'missed custom card is available for tablet remediation')
+ assert.ok(hasMathVariant('[变式] 3.2 × 0.4'),'variant-prefixed math card supports further variant generation')
+
+ // Verify custom teachDone appears in Parent Portal & screenless listenCount appears in Weekly Digest
+ hub.exchange(bear,{active:true,id:'c300000000000003',action:{type:'listen',deck:'earth'}})
+ const parentView=hub.exchange(parent,{}).view.people[0]
+ assert.equal(parentView.teachLogs[0].deck,'custom')
+ assert.equal(parentView.teachLogs[0].label,missedCard[0])
+ const digest=weeklyDigest(parentView)
+ assert.ok(digest.listenCount>=1)
+})

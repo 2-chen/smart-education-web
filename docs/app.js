@@ -359,7 +359,9 @@ function answer(value){
   if(!live&&!partial){touchStreak(p);checkPactProgress(p,awardPoints);if(ok)awardPoints(p,2)}
   if(live){
    const row=['decimal','earth'].includes(a.deck)?pool(a,p).findIndex(r=>r[0]===session.row[0]&&r[1]===session.row[1]):-1
+   const cidx=a.deck==='watch-custom'&&p.watchDeck?.cards?p.watchDeck.cards.findIndex(c=>c[0]===session.row[0]&&c[1]===session.row[1]):-1
    if(row>=0)syncStudent({type:'attempt',deck:a.deck,mode:a.mode,ok,hint:!!session.usedHint,row,partial,completedOK:session.allCorrect,self})
+   else if(cidx>=0&&p.watchDeck?.version)syncStudent({type:'customAttempt',deckVer:p.watchDeck.version,index:cidx,ok})
    else p.logs.at(-1).localOnly=true
   }
   save()
@@ -812,8 +814,9 @@ function updateFromHub(view,restore,action){
   if(people&&live.role==='student'){
    // Personal decks and drafts stay in this tab. Only server-owned fields merge.
    const next=people[0]
-   p.logs=[...next.logs,...p.logs.filter(l=>l.localOnly||l.studio||l.external)]
+   p.logs=[...next.logs,...p.logs.filter(l=>(l.localOnly||l.studio||l.external)&&l.deck!=='custom')]
    p.tasks=[...next.tasks||[],...p.tasks?.filter(t=>!t.from)||[]]
+   if(next.decks?.custom){p.decks??={};p.decks.custom=next.decks.custom}
    for(const key of ['responses','focus','listens','family','usage','ack','watchFlags','teachLogs','praises','watchDeck','sailPoints','streak','pact','timeRequest','play'])if(next[key]!==undefined)p[key]=next[key]
   }else if(people){
    people.forEach((kid,i)=>Object.assign(state.people[i],kid))
@@ -1215,6 +1218,9 @@ function handle(action,id){
    if(live&&['earth','decimal'].includes(cur.deck)){
     const idx=pool(cur,p).findIndex(r=>r[0]===row[0]&&r[1]===row[1])
     if(idx>=0)syncStudent({type:'flag',deck:cur.deck,row:idx})
+   }else if(live&&cur.deck==='watch-custom'&&p.watchDeck?.cards){
+    const idx=p.watchDeck.cards.findIndex(c=>c[0]===row[0]&&c[1]===row[1])
+    if(idx>=0)syncStudent({type:'flag',deck:'custom',row:idx})
    }else{
     p.watchFlags??=[]
     if(!p.watchFlags.some(f=>!f.resolved&&f.deck===cur.deck&&f.row[0]===row[0]))
@@ -1225,14 +1231,17 @@ function handle(action,id){
   }
   case 'watchTeach':{
    if(!session)break
-   const cur=active(),row=session.row
+   const cur=active(),row=session.row||[p.watchDeck?.cards?.[0]?.[0]||'今日收获']
    if(live&&['earth','decimal'].includes(cur.deck)){
     const idx=pool(cur,p).findIndex(r=>r[0]===row[0]&&r[1]===row[1])
     if(idx>=0)syncStudent({type:'teachDone',deck:cur.deck,row:idx})
+   }else if(live&&cur.deck==='watch-custom'&&p.watchDeck?.cards?.length){
+    const idx=Math.max(0,p.watchDeck.cards.findIndex(c=>c[0]===row[0]))
+    syncStudent({type:'teachDone',deck:'custom',row:idx})
    }else{
     p.teachLogs??=[]
     p.teachLogs.unshift({id:unique(),deck:cur.deck,label:row[0],day:today(),at:Date.now(),praised:false})
-    awardPoints(p,10);save()
+    touchStreak(p);checkPactProgress(p,awardPoints);awardPoints(p,10);save()
    }
    toast('已记录「讲给家人听」！家人可在家长端点赞鼓励。');break
   }

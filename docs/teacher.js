@@ -1,5 +1,6 @@
 import {classNames,deviceNames,roomId,schoolNotices,bulletin,praiseChoices,addPraise,applyScheduleInput,sampleTimetable} from './campus.js'
 import {extractWatchDeck,validateWatchDeck} from './watch-deck.js'
+import {summarizeClassTiers,buildPersonalizedWatchDeck} from './variants.js'
 import {verifyAccess} from './teacher-access.js'
 import {unique} from './recipes.js?v=school2'
 import {esc,icon,select} from './ui.js'
@@ -113,9 +114,11 @@ export function teacherDesk({state,person,demo,live,save,go,modal,dialog,toast,r
  }
  function hotspotPanel(data){
   const list=watchHotspots(data)
-  const pushBtn=list.length?control('pushHotspots',icon('watch',15)+'一键推全班手表热身','soft'):''
+  const tiers=summarizeClassTiers(data.map(m=>m.p),entries)
+  const actions='<div class="tcActions">'+control('pushPersonalized',icon('sparkles',15)+'AI 分层靶向推表','primary')+(list.length?control('pushHotspots',icon('watch',15)+'推统一热身卡','soft'):'')+'</div>'
+  const tierSummary=`<div class="tcLine"><span class="tcIcon">${icon('layers')}</span><div><b>千人千面分层过滤（免做已熟题）</b><small>靶向补弱 ${tiers.repair} 人 · 变式巩固 ${tiers.consolidate} 人 · 免做拔高 ${tiers.challenge} 人</small></div>${badge(tiers.total+' 人分层')}</div>`
   const body=list.map(h=>`<div class="tcLine"><span class="tcIcon">${icon('watch')}</span><div><b>${esc(h.label)}</b><small>${h.source} · ${h.count} 位同学卡壳 · 建议课前集中讲评</small></div>${badge(h.count+' 人')}</div>`).join('')||hint('同学们在手表上点击「留到平板」的卡壳题，会自动聚合到这里辅助精准讲评。')
-  return `<section class="tcPanel">${cap('全班手表热点 · 精准讲评',pushBtn)}${body}</section>`
+  return `<section class="tcPanel">${cap('全班手表热点与 AI 分层推题',actions)}${tierSummary}${body}</section>`
  }
  function overview(data){
   const all=data.flatMap(m=>m.now),n=data.filter(m=>m.now.length).length
@@ -248,6 +251,24 @@ export function teacherDesk({state,person,demo,live,save,go,modal,dialog,toast,r
    try{
     if(live){const msg=await live.send({type:'praise',code:p.playCode,choice});render();toast(msg||'表扬已发送到学生手表。')}
     else{const msg=addPraise(p,'teacher',choice);save();render();toast(msg)}
+   }catch(e){toast(e.message)}
+   return
+  }
+  if(cmd==='pushPersonalized'){
+   try{
+    if(live){const msg=await live.send({type:'tcPushPersonalized'});render();toast(msg||'已完成全班分层推表。')}
+    else{
+     const spots=watchHotspots(people().map(metrics))
+     const tiers={repair:0,consolidate:0,challenge:0}
+     for(const kid of people()){
+      const built=buildPersonalizedWatchDeck(kid,entries(kid),spots)
+      const valid=validateWatchDeck(built,inspect)
+      kid.watchDeck={...valid,fromTeacher:true,tier:built.tier,updatedAt:Date.now()}
+      tiers[built.tier]=(tiers[built.tier]||0)+1
+     }
+     save();render()
+     toast('已分层推送全班手表（补弱 '+tiers.repair+' 人 · 巩固 '+tiers.consolidate+' 人 · 拔高 '+tiers.challenge+' 人）')
+    }
    }catch(e){toast(e.message)}
    return
   }

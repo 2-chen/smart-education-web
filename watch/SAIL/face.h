@@ -208,6 +208,7 @@ struct Face : Controls {
     label(progress?(calendar.valid()?"今日学习":"本次学习"):blocked()?"练习暂停":"等待同步",193,23,ink,171);
     add(A::Overview,205,192,282,58);
     chevron(321,194,1,muted,5);
+    if(hasInbox()&&!blocked())disc(332,194,5,!praiseId.empty()?pink:mint);
     label(progress?std::to_string(std::min(s.journal.done,unsigned(goal)))+" / "+std::to_string(goal):"--",193,23,mint,267,96);
     if(dragHint!=A::None){
       const char *dest=dragHint==A::Overview?"学习一览":dragHint==A::AI?"小帆 AI":dragHint==A::Learn?"学习":"控制中心";
@@ -261,8 +262,9 @@ struct Face : Controls {
     tile(205,377,364,180,42,0x211e37);
     bool ready=!paired||s.available;
     bool rest=complete&&!resume;
-    Text title=resume?"练习还在这里":rest?"今天辛苦啦":"小帆建议";
-    Text detail=resume?"从上次停下的地方继续":rest?"放松一下眼睛吧":"先热身，练三题";
+    bool hasCustomRest=rest&&!s.custom.cards.empty()&&!s.custom.done;
+    Text title=resume?"练习还在这里":hasCustomRest?"专属微练":rest?"今天辛苦啦":"小帆建议";
+    Text detail=resume?"从上次停下的地方继续":hasCustomRest?s.custom.title:rest?"放松一下眼睛吧":"先热身，练三题";
     if(!resume&&!rest&&ready){
       auto card=(paired?s.suggested:s.localPlan())[0];
       if(card.reason==1)detail="先订正平板错题";
@@ -271,8 +273,9 @@ struct Face : Controls {
     }
     if(!ready&&!rest&&!resume)detail="从单科练习开始";
     label(title,321,23,lilac);
-    label(detail,360,29,white);
-    if(rest)button(A::ReturnDial,"回到表盘",421,282,soft,205,64);
+    label(detail,360,29,white,205,340);
+    if(hasCustomRest)button(A::CustomDeck,"打开小工具",421,282,accent,205,64);
+    else if(rest)button(A::ReturnDial,"回到表盘",421,282,soft,205,64);
     else if(resume)button(A::Resume,"继续练习",421,282,accent,205,64);
     else if(ready)button(A::Quick,"开始三题",421,282,accent,205,64);
     else button(A::Learn,"打开学习",421,282,accent,205,64);
@@ -473,10 +476,11 @@ struct Face : Controls {
       label(std::to_string(c.right)+"/"+std::to_string(c.cards.size()),178,38);
       label(c.retryIndices.empty()?"小工具完成":"首答正确",221,23,c.retryIndices.empty()?mint:muted);
       if(!c.retryIndices.empty()){
-        disc(72,309,6,lilac);label("补对 "+std::to_string(c.fixed)+" 题",308,23,ink,141);
-        disc(231,309,6,apricot);label("待练 "+std::to_string(int(c.retryIndices.size())-c.fixed)+" 题",308,23,ink,300);
+        disc(72,304,6,lilac);label("补对 "+std::to_string(c.fixed)+" 题",303,23,ink,141);
+        disc(231,304,6,apricot);label("待练 "+std::to_string(int(c.retryIndices.size())-c.fixed)+" 题",303,23,ink,300);
       }
-      button(A::CustomDeck,"再练一遍",366,280,accent,205,72);
+      button(A::TeachDone,s.taught?"已打卡":"讲给家人听",366,288,s.taught?0x14362f:accent,205,64,s.taught?mint:white);
+      button(A::CustomDeck,"再练一遍",440,252,soft,205,60);
       return;
     }
     const auto &card=c.cards[c.index];
@@ -792,7 +796,7 @@ struct Face : Controls {
       case A::Quick:s.open(2,paired,seed);break;
       case A::Words:s.open(0,paired,seed);break;
       case A::Times:s.open(1,paired,seed);break;
-      case A::CustomDeck:s.flagged=false;s.custom.start(seed);p=Page::Custom;break;
+      case A::CustomDeck:s.flagged=false;s.taught=false;s.custom.start(seed);p=Page::Custom;break;
       case A::Focus:p=Page::Focus;break;
       case A::FocusMin:s.focus.cycle();break;
       case A::FocusToggle:s.focus.toggle();break;
