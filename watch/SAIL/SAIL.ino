@@ -127,11 +127,13 @@ void activate(Action a){
     else host.enqueue(study,face,String("{\"type\":\"flag\",\"deck\":\"")+(study.subject?"decimal":"earth")+"\",\"row\":"+study.row+"}");
     face.navigate(study,a,esp_random());
   }else if(a==Action::TeachDone){
-    if(study.page==Page::Custom){
-      int focusIdx=study.custom.retryIndices.empty()?0:study.custom.retryIndices[0];
-      host.enqueue(study,face,String("{\"type\":\"teachDone\",\"deck\":\"custom\",\"row\":")+focusIdx+"}");
-    }else{
-      host.enqueue(study,face,String("{\"type\":\"teachDone\",\"deck\":\"")+(study.subject?"decimal":"earth")+"\",\"row\":"+study.row+"}");
+    if(!study.taught){
+      if(study.page==Page::Custom){
+        int focusIdx=study.custom.retryIndices.empty()?0:study.custom.retryIndices[0];
+        host.enqueue(study,face,String("{\"type\":\"teachDone\",\"deck\":\"custom\",\"row\":")+focusIdx+"}");
+      }else{
+        host.enqueue(study,face,String("{\"type\":\"teachDone\",\"deck\":\"")+(study.subject?"decimal":"earth")+"\",\"row\":"+study.row+"}");
+      }
     }
     face.navigate(study,a,esp_random());
   }else if(a==Action::AckNotice&&!face.noticeId.empty()){
@@ -311,10 +313,14 @@ void loop(){
       if(study.page==Page::EyeRest&&study.eyeRestSec>0){
         study.eyeRestSec--;dirty=true;
       }else if(awake&&study.practicing()&&!face.blocked()){
-        if(face.portableOffline()&&face.policy.known&&face.policy.leftScreenSec>0)face.policy.leftScreenSec--;
+        if(face.portableOffline()&&face.policy.known&&face.policy.leftScreenSec>0){
+          face.policy.leftScreenSec--;
+          if(face.policy.leftScreenSec==0||face.policy.leftScreenSec%30==0)host.savePolicy(face);
+        }
         if(++activeScreenSec>=600&&study.pending.empty()){
           activeScreenSec=0;
-          study.leave();
+          if(study.page==Page::Custom)study.eyeReturnPage=Page::Custom;
+          else{study.leave();study.eyeReturnPage=Page::Dial;}
           study.eyeRestSec=20;
           study.page=Page::EyeRest;
           dirty=true;
@@ -331,7 +337,9 @@ void loop(){
         dirty=true;
       }
     }
+    uint8_t priorBright=face.prefs.brightness();
     dirty|=host.tick(study,face,awake);
+    if(awake&&face.prefs.brightness()!=priorBright)display.setBrightness(face.prefs.brightness());
   }
   checkWake();
   if(dirty&&awake)paint();

@@ -212,5 +212,5 @@ export function games({person,people,save,render,modal,toast,onRedeemPoints,onBu
   }
   render()
  }
- return {view,action,exit,claim,reward,pause}
+ return {view,action,exit,claim,reward,pause,isPlaying:()=>!!active}
 }

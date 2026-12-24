@@ -259,7 +259,12 @@ class WatchNetwork {
           nextCards.push_back({g(0),g(1),g(2),g(3),cJSON_GetArraySize(row)>4?g(4):""});
         }
         if(!nextCards.empty()){
+          bool changedVer=s.custom.version!=v;
           s.custom.version=v;s.custom.title=t;s.custom.cards=std::move(nextCards);s.custom.wanted=v;
+          if(changedVer||s.custom.index>=int(s.custom.cards.size())){
+            s.custom.resetProgress();s.flagged=false;s.taught=false;
+            if(s.page==Page::Custom)s.custom.start(millis());
+          }
           prefs.putString("cd1",s.serializeCustomDeck().c_str());
         }
       }
@@ -345,6 +350,7 @@ public:
   }
   void saveUI(const Face &face){prefs.putUInt("ui3",face.prefs.packed());}
   void saveDaily(const Study &s){prefs.putBytes("daily4",&s.journal,sizeof(s.journal));}
+  void savePolicy(const Face &face){if(face.policy.known)prefs.putBytes("pol2",&face.policy,sizeof(face.policy));}
   void reset(){
     prefs.clear();prefs.end();
     WiFi.disconnect(true,true);delay(100);ESP.restart();
@@ -386,9 +392,10 @@ public:
   }
   bool tick(Study &s,Face &face,bool awake){
     auto oldStatus=face.status,oldIP=face.ip,oldLock=face.lock,oldTime=face.time;
-    auto oldNotice=face.noticeId,oldTask=face.taskId,oldPraise=face.praiseId;
+    auto oldNotice=face.noticeId,oldTask=face.taskId,oldPraise=face.praiseId,oldCustomVer=s.custom.version;
+    size_t oldQueue=s.offlineQueue.size();
     bool changed=false,available=s.available,charging=face.charging,model=face.model,asking=s.asking;
-    int battery=face.battery,goal=face.goal,date=face.calendar.date;
+    int battery=face.battery,goal=face.goal,date=face.calendar.date,oldPoints=face.sailPoints;
     unsigned done=s.journal.done;
     while(Serial.available()){
       char c=Serial.read();
@@ -433,7 +440,8 @@ public:
       if(face.prefs.light>0){face.prefs.light=0;changed=true;}
     }
     changed|=face.battery!=battery||face.charging!=charging||s.asking!=asking||model!=face.model||
-             face.goal!=goal||date!=face.calendar.date||done!=s.journal.done;
+             face.goal!=goal||date!=face.calendar.date||done!=s.journal.done||face.sailPoints!=oldPoints||
+             s.custom.version!=oldCustomVer||s.offlineQueue.size()!=oldQueue;
     return changed||available!=s.available||oldStatus!=face.status||oldIP!=face.ip||oldLock!=face.lock||oldTime!=face.time||
            oldNotice!=face.noticeId||oldTask!=face.taskId||oldPraise!=face.praiseId;
   }

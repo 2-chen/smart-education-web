@@ -97,12 +97,13 @@ export function book(p,tab,topic){
  const flagged=(p.watchFlags||[]).filter(f=>!f.resolved)
  const list=items.filter(i=>(tab==='all'||String(i.stage)===tab)&&(topic==='all'||topic===i.group))
  const top=groups.filter(g=>g.open).sort((a,b)=>b.open-a.open).slice(0,3)
- return `<div class="title bookHead"><h1>错题本</h1><div class="bookButtons">${btn('outside',icon('plus',16)+'添加错题','soft')}${btn('book-share',icon('share-2',16)+'家校联动','soft')}${active.length||flagged.length?btn('book-pushWatch',icon('watch',16)+'错题+变式上腕','soft')+btn('screenlessWeak',icon('headphones',16)+'转无屏听练','soft'):''}${active.some(x=>x.available)?btn('book-practice','复练薄弱项','primary'):''}</div></div>
- ${flagged.length?'<section class="panel"><div class="title"><h2>'+icon('watch',18)+' 手表带回的卡壳题</h2><small>'+flagged.length+' 题待在平板深挖</small></div>'+flagged.map(f=>`<div class="row"><div class="grow"><b>${esc(f.row[0])}</b><small>${esc(f.row[1])}${f.row[2]?' · '+esc(f.row[2]):''} · ${esc(f.day)}</small></div><div class="bookButtons">${btn('flag-practice:'+f.id,'立即复练','primary')}${btn('flag-studio:'+f.id,'做成复习工具','soft')}${btn('flag-resolve:'+f.id,'已弄懂','text')}</div></div>`).join('')+'</section>':''}
+ const bridge=active.length||flagged.length?`<div class="bookBridge"><small>不在书桌前？可把错题与同构变式同步到手表，或切到耳机/玩偶音响闭眼听练</small><div class="bookButtons">${btn('book-pushWatch',icon('watch',16)+'错题+变式上腕','soft')}${btn('screenlessWeak',icon('headphones',16)+'转无屏听练','soft')}</div></div>`:''
+ return `<div class="title bookHead"><h1>错题本</h1><div class="bookButtons">${btn('outside',icon('plus',16)+'添加错题','soft')}${btn('book-share',icon('share-2',16)+'家校联动','soft')}${active.some(x=>x.available)?btn('book-practice','复练薄弱项','primary'):''}</div></div>
+ ${flagged.length?'<section class="panel"><div class="title"><h2>'+icon('watch',18)+' 手表带回的卡壳题</h2><small>'+flagged.length+' 题待在平板深挖</small></div>'+flagged.map(f=>`<div class="row"><div class="grow"><b>${esc(f.row[0])}</b><small>${esc(f.row[1])}${f.row[2]?' · '+esc(f.row[2]):''} · ${esc(f.day)}</small></div><div class="bookButtons">${btn('flag-practice:'+f.id,'立即复练','primary')}${btn('flag-studio:'+f.id,'做成复习工具','soft')}${btn('flag-resolve:'+f.id,'已弄懂','text')}</div></div>`).join('')+(!items.length?bridge:'')+'</section>':''}
  ${p.responses?.length?'<section class="panel"><h2>家校反馈</h2>'+notes(p)+'</section>':''}
  ${items.length?`<section class="panel bookTop"><div class="title"><h2>知识点总结</h2><small>已掌握 ${items.length-active.length} / ${items.length} 项</small></div>
  ${top.map(g=>`<div class="row"><div class="grow"><b>${esc(g.title)} · ${g.open} 项</b><small>${esc(g.tip)}</small></div>${btn('book-topic:'+g.id,'查看','text')}</div>`).join('')||'<p>已掌握全部错题。</p>'}
- <small>答对一次进入巩固，另一天再独立答对进入已掌握。使用提示的答题不升级。</small></section>
+ <small>答对一次进入巩固，另一天再独立答对进入已掌握。使用提示的答题不升级。</small>${bridge}</section>
  <div class="bookTools"><div class="tabs">${['全部',...stages].map((t,i)=>btn('book-tab:'+(i?i-1:'all'),t,tab===(i?String(i-1):'all')?'soft':'')).join('')}</div>
  <select aria-label="筛选知识点" id="topic">${select({all:'全部知识点',...Object.fromEntries(groups.map(g=>[g.id,g.title]))},topic)}</select></div>
  ${list.length?list.map(x=>`<article class="panel wrongItem"><div class="title"><small>${esc(x.course||types[x.type].subject)} · ${esc(x.skill)}　${x.day} · 错过 ${x.errors} 次</small><b>${stages[x.stage]}</b></div>

@@ -430,6 +430,7 @@ struct Face : Controls {
     button(A::Settings,"系统设置",449,146,soft,205,68,ink);
     if(!s.custom.cards.empty()){
       button(A::CustomDeck,"小工具",449,104,0x1a2c3d,339,68,blue);
+      if(s.custom.hasProgress())disc(376,431,5,mint);
     }else if(hasInbox()){
       button(A::Inbox,!praiseId.empty()?"点赞":"消息",449,104,!praiseId.empty()?0x351e37:0x23203b,339,68,!praiseId.empty()?pink:lilac);
     }
@@ -796,12 +797,17 @@ struct Face : Controls {
       case A::Quick:s.open(2,paired,seed);break;
       case A::Words:s.open(0,paired,seed);break;
       case A::Times:s.open(1,paired,seed);break;
-      case A::CustomDeck:s.flagged=false;s.taught=false;s.custom.start(seed);p=Page::Custom;break;
+      case A::CustomDeck:
+        if(!s.custom.inProgress()){s.flagged=false;s.taught=false;s.custom.start(seed);}
+        p=Page::Custom;break;
       case A::Focus:p=Page::Focus;break;
       case A::FocusMin:s.focus.cycle();break;
       case A::FocusToggle:s.focus.toggle();break;
       case A::FocusReset:s.focus.reset();break;
-      case A::EyeDone:p=s.suspended!=Page::Home?s.suspended:Page::Dial;s.suspended=Page::Home;break;
+      case A::EyeDone:
+        if(s.eyeReturnPage==Page::Custom&&!s.custom.cards.empty())p=Page::Custom;
+        else p=s.suspended!=Page::Home?s.suspended:Page::Dial;
+        s.suspended=Page::Home;s.eyeReturnPage=Page::Dial;break;
       case A::Replace:s.open(s.requested,paired,seed);break;
       case A::Repeat:s.open(s.quick?2:s.subject,paired,seed);break;
       case A::Speak:s.heard=true;break;

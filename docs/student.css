@@ -60,3 +60,5 @@ dialog fieldset:disabled{border:0;padding:0;margin:10px 0}
  .bookTools select{width:100%}.bookTop .title{flex-wrap:wrap}
 }
 .diagnosis{color:#723776;background:var(--wash);padding:10px 15px;border-radius:12px;font-size:14px}
+.bookBridge{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.bookBridge small{flex:1;min-width:200px}

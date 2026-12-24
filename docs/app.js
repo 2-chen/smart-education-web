@@ -1,34 +1,33 @@
 import {connectLive} from './live.js'
 import {portals} from './portals.js'
 import {accountTime,blocked,effective,typeOfDevice,schoolNotices,bulletin,deviceNames,classNames,pactChoices,timeRequestChoices,setPact,checkPactProgress,requestExtraTime} from './campus.js'
-import {teacherDesk} from './teacher.js?v=campus1'
+import {teacherDesk} from './teacher.js?v=sail14'
 import {demoClass} from './classdemo.js?v=campus1'
 import {ageBand,bandNames,canChat,inspect,screenText,event as safetyEvent,messages,decide,reasons} from './guardian.js'
 import {clips,voices} from './voice-bank.js'
 import {voicePanel,narrator} from './voice.js'
-import {makeStudio,creations,sharedWorks} from './workshop.js?v=campus1'
+import {makeStudio,creations,sharedWorks} from './workshop.js?v=sail14'
 import {roleLinks,roleAction} from './roles.js?v=campus1'
 import {student,startSpace,welcome,firstSteps} from './start.js?v=studio1'
 import {current,parseSchedule,normalize} from './bell.js?v=school2'
-import {weekly,schoolDay,lockView,classBanner,timetableRow,editor,readSchedule,importForm,sample as sampleGrid} from './timetable.js?v=school2'
+import {weekly,schoolDay,lockView,classBanner,timetableRow,editor,readSchedule,importForm,sample as sampleGrid} from './timetable.js?v=sail14'
 import {scanForm,scan,local,mistakeForm,readPaperText,addMistakes} from './capture.js?v=guard1'
-import {readFile} from './importer.js?v=school2'
+import {readFile,extract} from './importer.js?v=school2'
 import {settings,darkView,audioActions,disposeRecording,recordModal} from './listen.js?v=studio1'
-import {games} from './games.js?v=school2'
+import {games} from './games.js?v=sail14'
 import {awardPoints,touchStreak,streakState,pointsState} from './reward.js?v=school2'
 import {phonicsHint} from './phonics.js'
 import {magnitudeHint} from './number-sense.js'
 import {generateMathVariants,buildMistakeWatchDeck,recipeToWatchDeck} from './variants.js'
 import {extractWatchDeck} from './watch-deck.js'
 import {book,entries,practiceApp,familyModal,report,exportReport,receive} from './mistake-book.js?v=studio1'
-import {setup,commons,planet,publishForm,details,shareLink,ideas} from './commons.js?v=school2'
+import {setup,commons,planet,publishForm,details,shareLink,ideas} from './commons.js?v=sail14'
 import {unique,output,focusOptions,scenes,contexts,planText,recipe,createLocal,priorityRows,titleOf,snapshot,unpack} from './recipes.js?v=school2'
 import {lab,bindLab,preset,resetLab,compareGraph,fromPrompt,experiment} from './lab.js?v=school2'
 import {stepsOf} from './compose.js?v=school2'
-import {plan,stats,reviewBody,taskForm,csv,due,advice,when} from './planner.js?v=launch1'
+import {plan,stats,reviewBody,taskForm,csv,due,advice,when} from './planner.js?v=sail14'
 import {download} from './ui.js'
 import {library,filterRows,showImport,inspectBody} from './library.js?v=guard1'
-import {extract} from './importer.js'
 import {btn,ib,icon,esc,select,head,empty} from './ui.js'
 import {bindShelf,startCourses,front,source,courseType,courseApp,setCourses,textbookForm,matchesCourse} from './courses.js?v=launch1'
 import {mathModes,decimalMethod,sameNumber,blankSentence,reviewSchedule,periods,styles,orders,modeLabel,types,decks,today,makeApp,record,count,mistakes,nextRow,pool} from './model.js?v=school2'
@@ -71,7 +70,7 @@ for(const person of state.people){
  }
 }
 setup(state)
-let companion=false,watchTab='study',focusDuration=300,remaining=300,focusEnd=0,focusInterval
+let companion=false,watchTab='study',focusDuration=300,remaining=300,focusEnd=0,focusInterval,pactSkippedDay=''
 let p=state.people[state.index], timer, draft, original, session, device='tablet', page='home', playback, speechTimer
 const save=()=>{if(live||leavingDemo)return;try{localStorage.setItem(key,JSON.stringify(state))}catch{toast('浏览器存储不可用，刷新后本次修改会丢失。')}}
 function toast(s){const el=$('#toast');(dialog.open?dialog:document.body).append(el);clearTimeout(timer);el.textContent=s;el.classList.add('visible');timer=setTimeout(()=>el.classList.remove('visible'),3200)}
@@ -110,21 +109,21 @@ function networkBar(){
  return '<div class="networkBar"><b>'+role+' · '+(connectionError?'已断开':'实时联动')+'</b><small>'+(classNames[state.classId]||'全校')+' · 虚构演示数据</small></div>'
 }
 function notices(){
- const note=schoolNotices(state)[0]
+ const note=schoolNotices(state).find(n=>!p.ack?.includes(n.id))
  const pending=p.tasks?.filter(t=>t.from&&!t.done&&t.day===today()).length
  const pr=(p.praises||[]).find(x=>!x.seen)
  const flags=(p.watchFlags||[]).filter(f=>!f.resolved)
  const st=streakState(p)
  const pact=p.pact?.day===today()?p.pact:null
  const pactBanner=pact
-  ?`<div class="cpNotice"><b>今日自主微契约：${esc(pact.label)}</b><span>${pact.done?'已守约达成（+8 航海积分）！':'完成自己立下的小目标可获 +8 积分'}</span></div>`
-  :`<div class="cpNotice"><b>立个今日自主微契约（守约 +8 积分）</b><div class="bookButtons">${pactChoices.map((c,i)=>btn('setPact:'+i,c,'soft')).join('')}</div></div>`
- return (pr?'<div class="cpNotice"><b>'+(pr.from==='teacher'?'老师':'家长')+'点赞鼓励：'+esc(pr.text)+'</b>'+btn('seenPraise:'+pr.id,'开心收下','soft')+'</div>':'')+
-  (st.shieldedDay===today()?'<div class="cpNotice"><b>护航冻结卡已帮你保住 '+st.days+' 天连胜</b><span>今天完成任意学习即可继续远航，剩余 '+st.freezes+' 张护航卡。</span></div>':'')+
-  (flags.length?'<div class="cpNotice"><b>从手表带回 '+flags.length+' 道卡壳题</b><span>'+esc(flags.slice(0,2).map(f=>f.label).join('、'))+'</span>'+btn('page:book','去平板深挖','soft')+'</div>':'')+
+  ?(pact.done?'':`<div class="cpNotice"><div class="grow"><b>今日微契约进行中 · ${esc(pact.label)}</b><small>完成自己立下的小目标可获 +8 航海积分</small></div></div>`)
+  :(pactSkippedDay===today()?'':`<div class="cpNotice"><div class="grow"><b>立个今日自主微契约</b><small>守约可额外获 +8 航海积分，也可直接开始学习</small></div><div class="bookButtons">${pactChoices.map((c,i)=>btn('setPact:'+i,c,'soft')).join('')}${btn('skipPact','稍后','text')}</div></div>`)
+ return (pr?'<div class="cpNotice"><div class="grow"><b>'+(pr.from==='teacher'?'老师':'家长')+'点赞鼓励</b><small>'+esc(pr.text)+'</small></div>'+btn('seenPraise:'+pr.id,'开心收下','soft')+'</div>':'')+
+  (st.shieldedDay===today()?'<div class="cpNotice"><div class="grow"><b>护航冻结卡已帮你保住 '+st.days+' 天连胜</b><small>今天完成任意学习即可继续远航（剩余 '+st.freezes+' 张护航卡）</small></div></div>':'')+
+  (flags.length?'<div class="cpNotice"><div class="grow"><b>从手表带回 '+flags.length+' 道卡壳题</b><small>'+esc(flags.slice(0,2).map(f=>f.label).join('、'))+'</small></div>'+btn('page:book','去平板深挖','soft')+'</div>':'')+
   pactBanner+
-  (note?'<div class="cpNotice"><b>'+bulletin[note.topic][0]+'</b><span>'+bulletin[note.topic][1]+'</span>'+(p.ack?.includes(note.id)?'':btn('ackNotice:'+note.id,'收到','text'))+'</div>':'')+
-  (pending?'<div class="cpNotice"><b>今天有 '+pending+' 项家校任务</b>'+btn('page:plan','查看学习计划','text')+'</div>':'')
+  (note?'<div class="cpNotice"><div class="grow"><b>'+bulletin[note.topic][0]+'</b><small>'+bulletin[note.topic][1]+'</small></div>'+btn('ackNotice:'+note.id,'收到','soft')+'</div>':'')+
+  (pending?'<div class="cpNotice"><div class="grow"><b>今天有 '+pending+' 项家校任务待完成</b><small>可在学习计划或手表家校动态中打卡</small></div>'+btn('page:plan','查看计划','soft')+'</div>':'')
 }
 function header(){
  return networkBar()+`${demo&&!live?'<div class="demoStrip"><span>五年级三班 · 虚构演示数据</span>'+btn('page:teacher',icon('graduation-cap',16)+'教师工作台','text')+btn('page:parent','家长端','text')+btn('page:school','学校端','text')+'</div>':''}<header><div class="bar">
@@ -336,7 +335,7 @@ function next(){
  const n=Math.floor(session.done/session.steps.length)
  const row=step?session.row:session.samples?.[n]||session.queue?.[n]||session.priority[n]||nextRow(p,a)
  const other=[...new Set(pool(a,p).map(r=>r[1]))].filter(s=>s!==row[1]).sort(()=>Math.random()-.5).slice(0,3)
- Object.assign(session,{row,answers:[...other,row[1]].sort(()=>Math.random()-.5),reveal:false,result:null,hint:false,usedHint:false})
+ Object.assign(session,{row,answers:[...other,row[1]].sort(()=>Math.random()-.5),reveal:false,result:null,hint:false,usedHint:false,flagged:false})
  render()
  if(!locked&&device==='tablet'&&['dict','listen'].includes(a.mode))readQuestion()
 }
@@ -444,7 +443,6 @@ function chooser(){
  return `<select aria-label="切换学习应用" id="choose">${select(Object.fromEntries(p.apps.map(a=>[a.id,a.name])),active().id)}</select>`
 }
 function watch(){
- if(!session&&watchTab==='study')return ''
  const clock=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
  const pr=(p.praises||[]).find(x=>!x.seen)
  const note=schoolNotices(state).find(n=>!p.ack?.includes(n.id))
@@ -456,11 +454,13 @@ function watch(){
   faceBody=`<div class="title"><span>专注计时</span><b>${clock}</b></div><strong id="clock">${focusClock()}</strong><div>${focusEnd?'专心学习中…':'完成后累加积分'}</div>${btn('focus',focusEnd?'暂停':'开始专注','primary')}`
  }else if(watchTab==='inbox'){
   faceBody=`<div class="title"><span>家校动态</span><b>${clock}</b></div><strong>${pr?esc(pr.text):task?esc(task.name.replace(/^(老师|家长) · /,'')):note?esc(bulletin[note.topic][0]):'暂无新消息'}</strong><div>${pr?(pr.from==='teacher'?'老师':'家长')+'点赞鼓励':task?'今日家校任务':note?'校园通知':'连航 '+st.days+' 天 · '+pts+' 分'}</div>${pr?btn('seenPraise:'+pr.id,'开心收下','primary'):task?btn('toggleTask:'+task.id,'标记完成','primary'):note?btn('ackNotice:'+note.id,'确认收到','primary'):btn('watchTab:study','去练题','soft')}`
+ }else if(!session){
+  faceBody=`<div class="title"><span>腕上准备</span><b>${clock}</b></div><strong>${p.watchDeck?.cards?.length?esc(p.watchDeck.title):'选好教材即可练'}</strong><div>${p.watchDeck?.cards?.length?'共 '+p.watchDeck.cards.length+' 张微卡':'或切换到专注与动态'}</div>${p.watchDeck?.cards?.length?btn('watchCustom','开始练习','primary'):btn('books','选择教材','primary')}`
  }else{
   const a=active(),{row,reveal,done,limit,result,end}=session
   const q=a.type==='words'&&session.mode==='spell'?row[1]:row[0]
   const reply=q===row[1]?row[0]:row[1]
-  faceBody=end?`<div class="finish"><h2>本轮完成</h2><p>答对 ${session.right} / ${session.done} 题</p>${btn('watchTeach','讲给家人听 · 我讲完啦','primary')}${btn('restart','再练一组','soft')}</div>`:`
+  faceBody=end?`<div class="finish"><h2>本轮完成</h2><p>答对 ${session.right} / ${session.done} 题</p>${btn('watchTeach',session.taught?'已打卡 ✓':'讲给家人听 · 我讲完啦',session.taught?'soft':'primary',session.taught?'disabled':'')}${btn('restart','再练一组','soft')}</div>`:`
   <div class="title"><span>${done} / ${limit}</span><b>${clock}</b></div>
   <strong>${esc(q)}</strong>
   ${reveal||result!==null?`<div>${esc(reply)}</div>`:ib('read','volume-2','朗读')}
@@ -471,13 +471,13 @@ function watch(){
  </div><div class="deviceInfo"><div class="date">${icon('watch')} 手表联动工作台 · 连航 ${st.days} 天 · 积分 ${pts}</div>
  <div class="tabs companion">${btn('watchTab:study','腕上复习',watchTab==='study'?'soft':'')}${btn('watchTab:focus','腕上专注',watchTab==='focus'?'soft':'')}${btn('watchTab:inbox','家校动态'+(inboxCount?' ('+inboxCount+')':''),watchTab==='inbox'?'soft':'')}</div>
  ${watchTab==='focus'?quiet():watchTab==='inbox'?`<h1>家校与班级动态</h1>
- ${pr?`<div class="cpNotice"><b>${pr.from==='teacher'?'老师':'家长'}点赞：${esc(pr.text)}</b>${btn('seenPraise:'+pr.id,'收下','soft')}</div>`:''}
- ${task?`<div class="cpNotice"><b>${esc(task.name)}</b>${btn('toggleTask:'+task.id,'标记完成','soft')}</div>`:''}
- ${note?`<div class="cpNotice"><b>${bulletin[note.topic][0]}</b><span>${bulletin[note.topic][1]}</span>${btn('ackNotice:'+note.id,'确认收到','soft')}</div>`:''}
+ ${pr?`<div class="cpNotice"><div class="grow"><b>${pr.from==='teacher'?'老师':'家长'}点赞</b><small>${esc(pr.text)}</small></div>${btn('seenPraise:'+pr.id,'收下','soft')}</div>`:''}
+ ${task?`<div class="cpNotice"><div class="grow"><b>${esc(task.name)}</b><small>今日家校任务</small></div>${btn('toggleTask:'+task.id,'标记完成','soft')}</div>`:''}
+ ${note?`<div class="cpNotice"><div class="grow"><b>${bulletin[note.topic][0]}</b><small>${bulletin[note.topic][1]}</small></div>${btn('ackNotice:'+note.id,'确认收到','soft')}</div>`:''}
  ${!inboxCount?'<p>老师任务、校园通知和家长点赞会实时同步到这里。</p>':''}`:
- `<h1>抬腕复习</h1><p>想好答案再翻卡。${session.preview?'试用不计入进度。':'自评结果计入今日进度，卡壳可一键留到平板。'}</p>
- ${chooser()}
- <div class="actions">${!session.end&&!session.preview?btn('watchFlag',icon('book-marked',16)+'留到平板深挖','soft'):''}${p.watchDeck?.cards?.length?btn('watchCustom',icon('sparkles',16)+(p.watchDeck.fromTeacher?'老师推题：':'我的小工具：')+esc(p.watchDeck.title),'soft'):''}${!live?btn('screenlessWeak',icon('headphones',16)+'转无屏听练','text'):''}${live?'':btn('device:tablet','在平板上继续'+icon('arrow-right',17),'text')}</div>`}
+ `<h1>抬腕复习</h1><p>想好答案再翻卡。${session?.preview?'试用不计入进度。':'自评结果计入今日进度，卡壳可一键留到平板。'}</p>
+ ${session?chooser():'<small>当前尚未选择常规教材，可直接打开下方手表小工具或专注计时。</small>'}
+ <div class="actions">${session&&!session.end&&!session.preview?btn('watchFlag',icon('book-marked',16)+(session.flagged?'已留到平板 ✓':'留到平板深挖'),'soft',session.flagged?'disabled':''):''}${session&&active()?.id==='watch-custom'&&p.apps.length?btn('watchRegular',icon('book-open',16)+'切回课本练习','soft'):p.watchDeck?.cards?.length?btn('watchCustom',icon('sparkles',16)+(p.watchDeck.fromTeacher?'老师推题：':'我的小工具：')+esc(p.watchDeck.title),'soft'):''}${!live?btn('screenlessWeak',icon('headphones',16)+'转无屏听练','text'):''}${live?'':btn('device:tablet','在平板上继续'+icon('arrow-right',17),'text')}</div>`}
  </div></div>`
 }
 const reader=narrator(()=>p,toast,()=>{
@@ -826,8 +826,16 @@ function updateFromHub(view,restore,action){
  if(restore||locked!==lockReason())return render()
  if(locked||dialog.open)return
  if(live.role==='student'){
-  if(session||restricted()||!['home','plan','book','stats','commons','apps'].includes(page))return
-  if(!action&&root.querySelector('input:focus,textarea:focus,input:not(:placeholder-shown)[placeholder]'))return
+  if(action){
+   if(['attempt','customAttempt','listen','focus'].includes(action.type))return
+   return render()
+  }
+  if(restricted())return
+  if(root.querySelector('input:focus,textarea:focus,select:focus,input:not(:placeholder-shown)[placeholder]'))return
+  if(device==='watch')return render()
+  if(device!=='tablet')return
+  if(page==='games'){if(!club.isPlaying())render();return}
+  if(session||!['home','plan','book','stats','commons','apps'].includes(page))return
  }else if(!action&&root.querySelector('form:focus-within,select:focus,form[data-edited]'))return
  render()
 }
@@ -861,12 +869,13 @@ function render(){
  if(restricted()){
   const content=lesson.mode==='closed'?lockView(p,lesson,lesson.stale):lesson.mode==='games'?club.view():lesson.mode==='create'?studioSlot():lessonApp?study():
    `<section class="panel bellLock"><h1>先选本课资料</h1><p>老师开放了${types[lessonSubject()].subject}练习。选好自己的教材和单元就可以开始。</p>${btn('books','选择教材','primary')}</section>`
-  root.innerHTML=networkBar()+(demo&&visitingClass?'<div class="demoStrip"><span>课堂模拟 · 学生视角</span>'+btn('exitTrial','返回教师工作台','soft')+'</div>':'')+'<main class="inLesson">'+classBanner(lesson)+content+'</main>'
+  const strip=demo&&!live?(visitingClass?'<div class="demoStrip"><span>课堂模拟 · 学生视角</span>'+btn('exitTrial','返回教师工作台','soft')+'</div>':'<div class="demoStrip"><span>五年级三班 · 课堂锁定中</span>'+btn('page:teacher',icon('graduation-cap',16)+'教师工作台','text')+btn('page:parent','家长端','text')+btn('page:school','学校端','text')+'</div>'):''
+  root.innerHTML=networkBar()+strip+'<main class="inLesson">'+classBanner(lesson)+content+'</main>'
   if($('#studio'))studio.mount()
   if($('#answer'))$('#answer').elements.word.focus({preventScroll:true})
   return
  }
- const view=device!=='tablet'&&!session&&!(device==='bear'&&companion)?deviceStart:device==='watch'?watch:device!=='tablet'?listening:session?study:{home,apps,studio:studioSlot,schedule:()=>weekly(p,onlineAI(),weekOffset),book:()=>book(p,bookTab,bookTopic),games:club.view,commons:()=>sharedWorks(state,p)+shelfView(),library:()=>library(p,libraryTab),stats:()=>stats(p,recordFilter),plan:()=>plan(p,dayOffset),lab:()=>lab(p)}[page]
+ const view=device==='watch'?watch:device!=='tablet'&&!session&&!(device==='bear'&&companion)?deviceStart:device!=='tablet'?listening:session?study:{home,apps,studio:studioSlot,schedule:()=>weekly(p,onlineAI(),weekOffset,state.schedule),book:()=>book(p,bookTab,bookTopic),games:club.view,commons:()=>sharedWorks(state,p)+shelfView(),library:()=>library(p,libraryTab),stats:()=>stats(p,recordFilter),plan:()=>plan(p,dayOffset),lab:()=>lab(p)}[page]
  root.innerHTML=header()+'<main>'+(lesson?classBanner(lesson):'')+(page==='home'&&!session&&device==='tablet'?notices():'')+view()+'</main>'
  if($('#studio'))studio.mount()
  bindLab()
@@ -885,6 +894,7 @@ function go(mode,section='home'){
   }
  }
  if(section==='school'&&!demo){location.href='?demo=1&v=campus1#school';return}
+ if(demo&&!live&&isAdult(section)){visitingClass=false;lesson=null;lessonApp=null}
  if(restricted()){render();return}
  teacher.lock()
  if(section==='teacher')teacher.focus()
@@ -897,6 +907,7 @@ function go(mode,section='home'){
  history.replaceState(null,'','#'+(mode==='tablet'?page:mode))
  if(mode==='bear'&&!session&&!p.apps.length)companion=true
  if(mode!=='tablet'&&!session&&p.apps.length)begin(p.apps[0])
+ else if(mode==='watch'&&!session&&p.watchDeck?.cards?.length)handle('watchCustom')
  else render()
  window.scrollTo(0,0)
 }
@@ -1025,7 +1036,7 @@ function handle(action,id){
   visitingClass=false;refreshLesson(true);go('tablet','teacher');return
  }
  if(refreshLesson())return
- if(lesson?.mode==='closed'&&!['close','editSchedule','deleteRow','insertRow','pair'].includes(action))return
+ if(lesson?.mode==='closed'&&!(demo&&!live&&action==='page'&&isAdult(id))&&!['close','editSchedule','deleteRow','insertRow','pair'].includes(action))return
  if(action==='home'&&restricted())return
  if(action.startsWith('game-'))return club.action(action.slice(5),id)
  if(action.startsWith('book-')){
@@ -1189,6 +1200,7 @@ function handle(action,id){
   case 'add':modal('新建学习空间',`<form id="new"><label>昵称<input name="name" required maxlength="6" placeholder="用昵称就好"></label><label>年级<input name="grade" maxlength="8" placeholder="选填"></label><div class="actions"><button class="primary">创建</button></div></form>`);break
   case 'clear':confirmAction('清空当前学生的练习记录？','empty','清空后，进度和错题会一起重置。应用及词表会保留。');break
   case 'empty':p.logs=[];p.sent=[];p.responses=[];bookTopic='all';p.focus=[];p.listens=[];save();go('tablet');break
+  case 'skipPact':pactSkippedDay=today();render();break
   case 'setPact':{
    const choice=Number(id)
    if(live){live.send({type:'setPact',choice}).then(msg=>toast(msg||'已立下今日微契约！')).catch(e=>toast(e.message));break}
@@ -1213,7 +1225,8 @@ function handle(action,id){
    save();render();toast('通知已确认收到。');break
   }
   case 'watchFlag':{
-   if(!session||session.preview)break
+   if(!session||session.preview||session.flagged)break
+   session.flagged=true
    const cur=active(),row=session.row
    if(live&&['earth','decimal'].includes(cur.deck)){
     const idx=pool(cur,p).findIndex(r=>r[0]===row[0]&&r[1]===row[1])
@@ -1227,10 +1240,11 @@ function handle(action,id){
      p.watchFlags.unshift({id:unique(),deck:cur.deck,row:row.slice(0,3),label:row[0],day:today(),at:Date.now(),resolved:false})
     save()
    }
-   toast('已标记，稍后可在平板端「错题本」深挖或做成复习工具。');break
+   render();toast('已标记，稍后可在平板端「错题本」深挖或做成复习工具。');break
   }
   case 'watchTeach':{
-   if(!session)break
+   if(!session||session.taught)break
+   session.taught=true
    const cur=active(),row=session.row||[p.watchDeck?.cards?.[0]?.[0]||'今日收获']
    if(live&&['earth','decimal'].includes(cur.deck)){
     const idx=pool(cur,p).findIndex(r=>r[0]===row[0]&&r[1]===row[1])
@@ -1243,9 +1257,10 @@ function handle(action,id){
     p.teachLogs.unshift({id:unique(),deck:cur.deck,label:row[0],day:today(),at:Date.now(),praised:false})
     touchStreak(p);checkPactProgress(p,awardPoints);awardPoints(p,10);save()
    }
-   toast('已记录「讲给家人听」！家人可在家长端点赞鼓励。');break
+   render();toast('已记录「讲给家人听」！家人可在家长端点赞鼓励。');break
   }
   case 'watchTab':stopFocus();watchTab=id;render();break
+  case 'watchRegular':if(p.apps.length)begin(p.apps[0]);break
   case 'watchCustom':{
    if(!p.watchDeck?.cards?.length)return toast('还没有同步到手表的小工具，先在 SAIL Studio 生成并同步吧。')
    const rows=p.watchDeck.cards.map(c=>[c[0],c[1],c[4]||''])
@@ -1262,7 +1277,12 @@ function handle(action,id){
   case 'flag-practice':{
    const f=p.watchFlags?.find(x=>x.id===id)
    if(!f)break
-   const target=p.apps.find(x=>x.deck===f.deck)||makeApp('cards',{name:'手表卡壳题复练',deck:f.deck,mode:'flip'})
+   let target=p.apps.find(x=>x.deck===f.deck)
+   if(!target){
+    const fallbackDeck=decks[f.deck]||p.decks?.[f.deck]?f.deck:'flag-review'
+    if(fallbackDeck==='flag-review')p.decks['flag-review']={type:'cards',name:'手表卡壳题复练',rows:[f.row]}
+    target=makeApp('cards',{name:'手表卡壳题复练',deck:fallbackDeck,mode:'flip'})
+   }
    f.resolved=true;save();syncStudent({type:'resolveFlag',id})
    begin(target,target.mode,[f.row],1);window.scrollTo(0,0);break
   }
@@ -1567,7 +1587,11 @@ document.addEventListener('submit',async e=>{
   }
  }
 })
-dialog.addEventListener('click',e=>{if(e.target===dialog&&e.clientX<dialog.getBoundingClientRect().left)dialog.close()})
+dialog.addEventListener('click',e=>{
+ if(e.target!==dialog||(!e.clientX&&!e.clientY))return
+ const r=dialog.getBoundingClientRect()
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()
+})
 window.addEventListener('hashchange',route)
 dialog.addEventListener('close',()=>{disposeRecording();document.body.append($('#toast'));if($('#voicePanel')||!session&&!playback)silence()})
 window.addEventListener('pagehide',()=>{teacher.lock();disposeRecording();silence();stopFocus()})
@@ -1580,11 +1604,18 @@ document.addEventListener('keydown',e=>{
   if(e.key===' '&&!e.repeat&&e.target.tagName!=='BUTTON'){e.preventDefault();handle(quiet?'focus':'play')}
   if(!quiet&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();handle(e.key==='ArrowLeft'?'prev':'forward')}
  }
+ if(['tablet','watch'].includes(device)&&session&&!session.end){
+  if(session.result!==null&&(e.key==='Enter'||e.key===' ')&&e.target.tagName!=='BUTTON'){e.preventDefault();next();return}
+  if(session.result===null&&(device==='watch'||session.mode==='flip')){
+   if(e.key===' '&&!session.reveal&&e.target.tagName!=='BUTTON'){e.preventDefault();handle('reveal');return}
+   if(session.reveal&&['1','ArrowLeft'].includes(e.key)){e.preventDefault();answer(false);return}
+   if(session.reveal&&['2','ArrowRight','Enter'].includes(e.key)&&e.target.tagName!=='BUTTON'){e.preventDefault();answer(true);return}
+  }
+ }
  if(device==='tablet'&&session&&session.result===null&&/^[1-4a-d]$/i.test(e.key)){
   const n=Number(e.key)||e.key.toLowerCase().charCodeAt(0)-96
   document.querySelectorAll('.answers button')[n-1]?.click()
  }
- if(e.key==='Enter'&&!dialog.open&&document.activeElement===document.body&&session?.result!=null&&!session.end&&device==='tablet')next()
 })
 route()
 syncRoom()

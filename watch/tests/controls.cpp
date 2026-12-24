@@ -238,6 +238,15 @@ int main(){
   assert(f.contains(A::TeachDone)&&f.contains(A::CustomDeck));
   f.navigate(s,A::TeachDone,0);assert(s.taught);draw();
   f.navigate(s,A::CustomDeck,2);assert(!s.taught&&!s.custom.done);
+  // Backing out mid-deck preserves custom deck progress instead of resetting to card 0
+  int curRight=0;for(int k=0;k<3;k++)if(s.custom.order[k]==0)curRight=k;
+  assert(s.custom.pick(curRight));s.custom.nextCard(3);assert(s.custom.index==1&&s.custom.hasProgress());
+  f.navigate(s,A::Back,0);assert(s.page==Page::Home);draw();
+  f.navigate(s,A::CustomDeck,99);assert(s.page==Page::Custom&&s.custom.index==1&&s.custom.right==1);
+  s.custom.resetProgress();
   f.goal=14;s.journal.done=14;s.page=Page::Overview;draw();
   assert(f.contains(A::CustomDeck));
+  // EyeRest triggered during CustomDeck returns cleanly back to CustomDeck
+  s.page=Page::Custom;s.eyeReturnPage=Page::Custom;s.eyeRestSec=0;s.page=Page::EyeRest;draw();
+  f.navigate(s,A::EyeDone,0);assert(s.page==Page::Custom);
 }

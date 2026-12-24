@@ -38,8 +38,10 @@
 .networkBar.pending{color:#984e20;background:#fff0e4}
 .portalLinks{gap:6px;flex-wrap:wrap}
 .portalLinks .text{font-size:13px;min-height:32px}
-.cpNotice{background:white;border:1px solid #f0dfec;padding:15px 20px;gap:12px;margin-bottom:18px;border-radius:15px}
-.cpNotice div{flex:1;display:grid;gap:4px}
+.cpNotice{background:white;border:1px solid #f0dfec;padding:13px 18px;gap:12px;margin-bottom:12px;border-radius:15px}
+.cpNotice>div:not(.bookButtons):not(.tcActions){flex:1;display:grid;gap:3px;min-width:0}
+.cpNotice .bookButtons{justify-content:flex-end;gap:8px}
+.cpNotice small{line-height:1.45}
 .cpNotice svg{color:var(--accent)}
 .cpLock{width:min(540px,92%);margin:11vh auto;background:white;border-radius:26px;padding:42px 24px;text-align:center}
 .cpLock h1{font-size:24px;margin-top:16px}

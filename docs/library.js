@@ -1,7 +1,7 @@
 import {screenText,messages} from './guardian.js'
 import {btn,icon,esc,select,head,empty,ib} from './ui.js'
 import {decks,types,pool,makeApp} from './model.js?v=school2'
-import {extract,readFile} from './importer.js'
+import {extract,readFile} from './importer.js?v=school2'
 const formats={words:'英语词表',poem:'古诗接句',cards:'问答闪卡'}
 const samples={
  words:'garden 花园\ntake off 起飞\nplayground 操场',

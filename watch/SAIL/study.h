@@ -64,12 +64,18 @@ struct CustomDeck {
   std::vector<CustomCard> cards;
   std::vector<int> retryIndices,priorSlots;
   int index=0,cursor=0,right=0,retried=0,fixed=0,selected=-1,order[3]={0,1,2};
-  bool answered=false,correct=false,retrying=false,done=false;
+  bool started=false,answered=false,correct=false,retrying=false,done=false;
+  void resetProgress(){
+    index=0;cursor=0;right=0;retried=0;fixed=0;selected=-1;
+    retryIndices.clear();priorSlots.clear();
+    started=false;answered=false;correct=false;retrying=false;done=false;
+  }
+  bool inProgress()const{return started&&!done&&!cards.empty();}
+  bool hasProgress()const{return inProgress()&&(cursor>0||answered||retrying);}
   void start(unsigned seed){
     if(cards.empty())return;
-    index=0;cursor=0;right=0;retried=0;fixed=0;
-    retryIndices.clear();priorSlots.clear();
-    retrying=false;done=false;
+    resetProgress();
+    started=true;
     shuffle(seed,-1);
   }
   void shuffle(unsigned seed,int avoidCorrectPos=-1){
@@ -157,7 +163,7 @@ struct QueuedAction {
   std::string id,json;
 };
 struct Study {
-  Page page=Page::Dial,settingParent=Page::Home;
+  Page page=Page::Dial,settingParent=Page::Home,eyeReturnPage=Page::Dial;
   Journal journal;
   CustomDeck custom;
   FocusTimer focus;

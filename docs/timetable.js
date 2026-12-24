@@ -1,27 +1,28 @@
 import {btn,ib,esc,select,icon} from './ui.js'
 import {weekdays,localDate,lessons,weekIndex,normalize,hhmm,modes,current} from './bell.js?v=school2'
 export const sample='时间,周一,周二,周三,周四,周五\n08:10-08:50,英语,数学,语文,英语,数学\n09:00-09:40,数学,英语,科学,语文,音乐'
-const local=location.origin==='http://127.0.0.1:8786'
-export function schoolDay(p,date=new Date()){
- return p.room?.schedule||p.schedule||{rows:[],first:localDate(date)}
+const local=typeof location!=='undefined'&&location.origin==='http://127.0.0.1:8786'
+export function schoolDay(p,date=new Date(),sharedSchedule=null){
+ return sharedSchedule||p.room?.schedule||p.schedule||{rows:[],first:localDate(date)}
 }
-export function weekly(p,online,offset=0){
- const t=schoolDay(p),start=new Date()
+export function weekly(p,online,offset=0,sharedSchedule=null){
+ const t=schoolDay(p,new Date(),sharedSchedule),start=new Date()
  start.setDate(start.getDate()-((start.getDay()+6)%7)+7*offset)
  const dates=weekdays.slice(1).map((_,i)=>{const d=new Date(start);d.setDate(d.getDate()+i);return d})
  const now=new Date()
+ const synced=!!(sharedSchedule?.rows?.length||p.room?.schedule)
  const edit=btn('editSchedule',icon('pen-line',16)+'编辑课表','soft')
  return `<div class="title timetableTitle"><h1>我的课程表</h1><div class="intakeTools">${local?btn('pair',icon('users-round',16)+(p.room?'班级设置':'加入班级'),'soft'):''}
  ${btn('importSchedule',icon('file-up',16)+'导入课表','primary')}</div></div>
  <section class="panel weekSheet">
- <div class="title"><div><div class="date">${esc(p.room?.name||'个人课表')} · ${p.room?.schedule?'老师已同步课表':'个人安排'}</div>
+ <div class="title"><div><div class="date">${esc(p.room?.name||(synced?'班级课表':'个人课表'))} · ${synced?'老师已同步课表':'个人安排'}</div>
  <h2>${start.getFullYear()} 年 ${start.getMonth()+1} 月　${weekIndex(start,t.first)%2?'单周':'双周'}</h2></div>
  <div class="intakeTools">${ib('week:-1','chevron-left','上周','plain')}${btn('week:0','本周','soft')}${ib('week:1','chevron-right','下周','plain')}</div></div>
  <div class="daysGrid">${dates.map((d,i)=>{
   const rows=lessons(t,d),today=localDate(d)===localDate(now)
   return `<div class="schoolDay ${today?'isToday':''}"><b>${weekdays[i+1]}　${d.getDate()}</b>${rows.map(r=>`<div class="lesson ${today&&hhmm(now)>=r.start&&hhmm(now)<r.end?'inClass':''}"><strong>${esc(r.subject)}</strong><small>${r.start}–${r.end}</small></div>`).join('')||'<small>暂无课程</small>'}</div>`
  }).join('')}</div>
- <p>${icon('lock-keyhole',15)} 上课自动暂停，到点恢复。老师可按课堂需要限时开放。${p.room?.schedule?'正在使用班级课表。编辑和导出仅针对个人课表。':''}</p>
+ <p>${icon('lock-keyhole',15)} 上课自动暂停，到点恢复。老师可按课堂需要限时开放。${synced?'正在使用班级课表。编辑和导出仅针对个人课表。':''}</p>
  <div class="intakeTools">${edit}${p.schedule?.rows?.length?btn('exportSchedule','导出班级课表','text'):''}${online?btn('scan:schedule',icon('image')+'拍照识别','text'):''}</div>
  </section>`
 }

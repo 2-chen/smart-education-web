@@ -5,7 +5,11 @@ main{max-width:980px}h1{display:flex;align-items:center;gap:16px;font-size:30px}
 section,.top,.line{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.top,.line{justify-content:space-between}
 section{align-items:stretch;gap:22px}section .panel{flex:1;min-width:290px}.line{border-top:1px solid #eee;padding:12px 0}
 #pair{text-align:center;display:grid;place-items:center;background:linear-gradient(135deg,#fff,#fcf0f6)}
-#pair img{max-width:100%;width:214px;border-radius:14px;image-rendering:pixelated}#pair a{display:block;text-decoration:none;margin:6px 0}
+#pair img{max-width:100%;width:214px;border-radius:14px;image-rendering:pixelated}#pair a{display:flex;align-items:center;justify-content:center;border-radius:11px;font-weight:550;text-decoration:none;margin:7px 0;min-height:42px}
+#pair .packBox{width:100%;max-width:320px;text-align:left}
+#pair .packBox b,#pair .packBox>small{text-align:center;display:block}
+#pair .packLink{justify-content:space-between;padding:0 16px;transition:background .15s,color .15s}
+#pair .packLink.used{background:#f3eff5;color:#7f7388;pointer-events:none}
 #pair input{font-size:12px}form button{margin-top:24px;width:100%}#address{width:auto}
 #status{color:#8e3489} .top{margin-bottom:14px}[hidden]{display:none!important}
 </style><main><div class="top"><h1><img src="brand/marks/sail.svg" alt="">SAIL 设备配对台</h1><small>本机管理 · 虚构演示学校</small></div>
@@ -96,7 +100,7 @@ async function load(op){
  }catch(err){$('status').textContent=err.message}
 }
 e.group.onchange=students;e.role.onchange=e.device.onchange=controls
-f.onchange=()=>{$('pair').textContent='生成新的配对码即可加入。'}
+f.onchange=()=>{if(!$('pair').querySelector('.packLink:not(.used)'))$('pair').textContent='生成新的配对码即可加入。'}
 $('switch').onclick=async()=>{if(data.ip&&!confirm('关闭后会断开当前所有设备。确定继续吗？'))return;await load({op:'network',address:data.ip?'':$('address').value});$('pair').textContent='请生成新的配对码。'}
 $('clear').onclick=()=>{if(confirm('断开全部设备并废止未使用的配对码？')){load({op:'clear'});$('pair').textContent='配对码已清除。'}}
 $('resetData').onclick=()=>{if(confirm('重置演示班全部学情、标疑、小工具与积分记录？已连接设备会保留。')){load({op:'resetData'});$('status').textContent='演示班数据已重置。'}}
@@ -104,10 +108,14 @@ $('demoPack').onclick=async()=>{
  try{
   const {pack}=await request({op:'demoPack',group:e.group.value,index:+e.index.value})
   $('pair').replaceChildren()
-  const box=document.createElement('div')
-  box.innerHTML='<b>五端联动演练包（各限打开一次）</b><small style="display:block;margin:6px 0 10px">点击即可在浏览器新标签页拉起完整四端+手表实时闭环</small>'
+  const box=document.createElement('div');box.className='packBox'
+  box.innerHTML='<b>五端联动演练包（单次有效）</b><small style="margin:6px 0 12px">点击依次在新标签页打开，已打开项会自动标记防误点</small>'
   for(const item of pack){
-   const a=document.createElement('a');a.className='soft';a.target='_blank';a.rel='noopener';a.href=item.address;a.textContent='打开 '+item.label
+   const a=document.createElement('a');a.className='soft packLink';a.target='_blank';a.rel='noopener';a.href=item.address
+   const label=document.createElement('span');label.textContent='打开 '+item.label
+   const state=document.createElement('small');state.textContent='→'
+   a.append(label,state)
+   a.onclick=()=>{setTimeout(()=>{a.classList.add('used');label.textContent=item.label;state.textContent='已打开 ✓'},80)}
    box.append(a)
   }
   $('pair').append(box)

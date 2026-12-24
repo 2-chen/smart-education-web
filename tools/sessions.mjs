@@ -283,6 +283,9 @@ export function createNetwork(clock=Date.now,options={}){
     label=row[0]
    }
    p.teachLogs??=[]
+   if(p.teachLogs[0]?.day===today()&&p.teachLogs[0].label===label&&clock()-(p.teachLogs[0].at||0)<60000){
+    return '已记录过本次讲解啦，家人可在家长端点赞鼓励。'
+   }
    p.teachLogs.unshift({id:unique(),deck:a.deck,label,day:today(),at:clock(),praised:false})
    p.teachLogs=p.teachLogs.slice(0,30)
    touchStreak(p);checkPactProgress(p,awardPoints)

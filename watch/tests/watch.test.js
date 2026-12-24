@@ -769,3 +769,28 @@ test('v13: 教师端 AI 分层靶向推表（千人千面免做已熟题）与�
  const digest=weeklyDigest(parentView)
  assert.ok(digest.listenCount>=1)
 })
+
+test('v14: 亲子讲解防连点重复记分与班级课表同步到学生课程表视图',async()=>{
+ const {weekly}=await import('../../docs/timetable.js')
+ const {sampleTimetable}=await import('../../docs/campus.js')
+ const {watch,hub,link,send}=setup()
+ const teacher=link('teacher')
+ const parent=link('parent')
+ const tablet=link('student','tablet')
+
+ const ver=watch().version
+ assert.equal(watch({dial:1,version:ver,id:'d400000000000001',action:{type:'teachDone',deck:'earth',row:0}}).accepted,true)
+ const ptsBefore=hub.exchange(parent,{}).view.people[0].sailPoints.total
+ // Rapid second tap on same card within 60s must not duplicate teachLogs or double-award +10 points
+ assert.equal(watch({dial:1,version:ver,id:'d400000000000002',action:{type:'teachDone',deck:'earth',row:0}}).accepted,true)
+ const pAfter=hub.exchange(parent,{}).view.people[0]
+ assert.equal(pAfter.teachLogs.length,1)
+ assert.equal(pAfter.sailPoints.total,ptsBefore)
+
+ // Teacher pushes class timetable -> Student weekly timetable renders synced class lessons
+ send(teacher,{type:'tcSchedule',text:sampleTimetable})
+ const stState=hub.exchange(tablet,{}).view
+ const sheetHtml=weekly(stState.people[0],false,0,stState.schedule)
+ assert.match(sheetHtml,/老师已同步课表/)
+ assert.match(sheetHtml,/08:10–08:50/)
+})

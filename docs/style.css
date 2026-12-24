@@ -339,6 +339,11 @@ body:has(.blackout) header{visibility:hidden}
 button:disabled{opacity:.65;cursor:default}
 .watchFace>strong,.watchFace>div:not(.title,.grades,.finish){max-height:82px;overflow-y:auto;line-height:1.3}
 .watchFace>strong{font-size:21px}
+.watchFace #clock{color:#65efd0;font-size:42px;margin:4px 0;max-height:none;overflow:visible;font-weight:700}
+.deviceInfo .actions{justify-content:flex-start;gap:8px;margin-top:18px}
+.deviceInfo .actions .primary{margin-left:0}
+.deviceInfo .actions .text{margin:0}
+@media(max-width:720px){.deviceInfo .actions{justify-content:center}}
 .deviceInfo .caption{overflow-wrap:anywhere}
 @media(max-width:720px){.stats{font-size:11px;justify-content:space-between;padding-inline:12px}.listenActions{margin-top:9px}}
 .brand img{object-fit:contain}
