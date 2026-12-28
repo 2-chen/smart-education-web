@@ -249,4 +249,17 @@ int main(){
   // EyeRest triggered during CustomDeck returns cleanly back to CustomDeck
   s.page=Page::Custom;s.eyeReturnPage=Page::Custom;s.eyeRestSec=0;s.page=Page::EyeRest;draw();
   f.navigate(s,A::EyeDone,0);assert(s.page==Page::Custom);
+  // v15 Phone SoftAP Wi-Fi Setup + Standalone DeepSeek Cloud AI UI checks
+  f.paired=false;f.ip="";f.cloudAi=false;f.model=false;
+  s.page=Page::Network;draw();
+  assert(f.contains(A::WifiSetup)&&f.contains(A::Clear)&&!f.contains(A::Update));
+  tap(205,342,A::WifiSetup);assert(s.page==Page::WifiSetup);
+  tap(205,424,A::Back);assert(s.page==Page::Network);
+  f.ip="192.168.43.18";f.cloudAi=true;f.model=true;draw();
+  assert(f.contains(A::WifiSetup)&&f.contains(A::Update)&&f.contains(A::Clear));
+  s.page=Page::Home;draw();
+  s.page=Page::Guide;draw();assert(f.contains(A::Ask)&&f.contains(A::Example));
+  s.page=Page::Model;s.asking=false;
+  s.explanation="先把两个小数都放大十倍变成整数相乘，算完之后再把结果往左移动两位小数点就可以得到正确答案啦，再多试一道巩固一下吧！";
+  draw();
 }

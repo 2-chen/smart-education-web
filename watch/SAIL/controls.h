@@ -7,7 +7,7 @@ enum class Action {
   None,Back,Quick,Words,Times,Settings,Network,Silent,Motion,Brightness,
   Update,Clear,Erase,Replace,Speak,Reveal,ChoiceA,ChoiceB,ChoiceC,Flip,
   Miss,Know,Next,Teach,Hint,Repeat,Learn,Center,AI,Guide,Guided,Step,Ask,Example,Help,WakePanel,ToggleWake,Overview,Resume,ReturnDial,
-  Inbox,AckNotice,DoneTask,SeenPraise,FlagTablet,TeachDone,Focus,FocusMin,FocusToggle,FocusReset,CustomDeck,EyeDone,RaiseWake
+  Inbox,AckNotice,DoneTask,SeenPraise,FlagTablet,TeachDone,Focus,FocusMin,FocusToggle,FocusReset,CustomDeck,EyeDone,RaiseWake,WifiSetup
 };
 
 struct PreferencesUI {

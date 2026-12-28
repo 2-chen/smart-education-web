@@ -4,7 +4,7 @@
 #include <array>
 #include <vector>
 
-enum class Page {Dial, Overview, Inbox, Focus, Custom, EyeRest, Center, WakePanel, Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach, Settings, Network, Switch, Reset, Update};
+enum class Page {Dial, Overview, Inbox, Focus, Custom, EyeRest, Center, WakePanel, Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach, Settings, Network, WifiSetup, Switch, Reset, Update};
 struct Card {
   int subject=0,row=0,reason=0;
 };

@@ -1,15 +1,19 @@
 #pragma once
 #include <cJSON.h>
 #include <memory>
+#include <time.h>
 #include "face.h"
+#include "cloud_ai.h"
 
 // A provisioning frame arrives over native USB only. Never echo credentials.
 class WatchNetwork {
   Preferences prefs;
+  CloudAI cloud;
   String ssid,pass,origin,ticket,token,line,opId,opJson;
+  String aiKey,aiModel="deepseek-flash",aiUrl="https://api.deepseek.com/chat/completions";
   uint32_t started=0,lastPoll=0;
   int failStreak=0;
-  bool waiting=false,expired=false;
+  bool waiting=false,expired=false,ntpStarted=false,ntpSynced=false,hostModel=false;
   using Json=std::unique_ptr<cJSON,decltype(&cJSON_Delete)>;
   static const char *field(cJSON *o,const char *key){
     auto value=cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o,key));
@@ -97,6 +101,30 @@ class WatchNetwork {
       Serial.printf("SAIL/1 %s\n",ok?"TIME":"RTC");
       return true;
     }
+    if(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(obj,"wifiOnly"))){
+      String user=field(obj,"ssid"),pw=field(obj,"pass"),ak=field(obj,"aiKey"),
+             am=field(obj,"aiModel"),au=field(obj,"aiUrl");
+      if(user.length()>32||pw.length()>63||ak.length()>128||am.length()>48||au.length()>128){
+        Serial.println("SAIL/1 WIFI");return false;
+      }
+      bool reconnect=false;
+      if(user.length()){
+        ssid=user;pass=pw;
+        prefs.putString("ssid",ssid);prefs.putString("pw",pass);
+        reconnect=true;
+      }
+      if(ak.length()){aiKey=ak;prefs.putString("ai_key",aiKey);}
+      if(am.length()){aiModel=am;prefs.putString("ai_model",aiModel);}
+      if(au.length()&&au.startsWith("https://")){aiUrl=au;prefs.putString("ai_url",aiUrl);}
+      if(reconnect){
+        WiFi.disconnect(false,false);
+        failStreak=0;ntpStarted=false;ntpSynced=false;
+        connectWifi();
+        if(!face.paired)face.status="正在连接 Wi-Fi";
+      }
+      Serial.println("SAIL/1 CLOUD");
+      return true;
+    }
     IPAddress host;
     auto port=cJSON_GetObjectItemCaseSensitive(obj,"port");
     String user=field(obj,"ssid"),pw=field(obj,"pass"),key=field(obj,"ticket");
@@ -134,7 +162,7 @@ class WatchNetwork {
     body+=",\"dial\":1";
     body+=String(",\"tel\":[")+face.battery+","+(face.charging?1:0)+","+int(s.offlineQueue.size())+"]";
     if(!s.custom.wanted.empty()&&s.custom.wanted!=s.custom.version&&face.lock.empty())body+=",\"wantDeck\":1";
-    if(s.asking&&s.page==Page::Model&&face.model&&face.lock.empty()){
+    if(s.asking&&s.page==Page::Model&&hostModel&&face.lock.empty()){
       Card q=s.recommendation[0];
       body+=String(",\"ask\":[")+q.subject+","+q.row+","+s.topic;
       if(s.topic==0&&(s.lastWrongSlot==1||s.lastWrongSlot==2))body+=String(",")+s.lastWrongSlot;
@@ -304,10 +332,11 @@ class WatchNetwork {
       prefs.putBytes("pol2",&face.policy,sizeof(face.policy));
     }
     face.offlineReady=true;
-    face.model=cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(obj,"model"));
-    if(s.asking){
+    hostModel=cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(obj,"model"));
+    face.model=hostModel||(WiFi.status()==WL_CONNECTED&&aiKey.length()>0);
+    if(s.asking&&hostModel){
       std::string answer=field(obj,"reply");
-      if(!face.model||!lock.empty()||answer.size()>220)answer="连接不可用，请返回使用本机提示。";
+      if(!lock.empty()||answer.size()>220)answer="连接不可用，请返回使用本机提示。";
       if(!answer.empty()){s.explanation=answer;s.asking=false;}
     }
     face.lock=lock;face.online=true;face.status="已连接 · 学习手表";
@@ -321,7 +350,11 @@ public:
     face.calendar=readCalendar();
     ssid=prefs.getString("ssid","");pass=prefs.getString("pw","");
     origin=prefs.getString("url","");token=prefs.getString("token","");
+    aiKey=prefs.getString("ai_key","");
+    aiModel=prefs.getString("ai_model","deepseek-flash");
+    aiUrl=prefs.getString("ai_url","https://api.deepseek.com/chat/completions");
     face.paired=token.length()>0;
+    if(!face.paired)face.status=ssid.length()?"正在连接 Wi-Fi":"离线体验 · 可手机配网";
     face.prefs.load(prefs.getUInt("ui3",4));
     if(!face.paired&&prefs.getBytesLength("daily4")==sizeof(Journal)){
       Journal j{};
@@ -347,6 +380,21 @@ public:
     }
     WiFi.persistent(false);
     connectWifi();
+  }
+  const String &savedSsid()const{return ssid;}
+  const String &savedModel()const{return aiModel;}
+  bool hasAiKey()const{return aiKey.length()>0;}
+  void resumeWifi(){if(ssid.length()){failStreak=0;connectWifi();}}
+  void applyPortal(Study &s,Face &face,const String &ns,bool setSsid,const String &np,bool setPass,const String &nk,bool setKey,const String &nm,bool setModel){
+    if(setSsid){ssid=ns;prefs.putString("ssid",ssid);}
+    if(setPass){pass=np;prefs.putString("pw",pass);}
+    if(setKey){aiKey=nk;prefs.putString("ai_key",aiKey);}
+    if(setModel&&nm.length()){aiModel=nm;prefs.putString("ai_model",aiModel);}
+    if(ssid.length()){
+      failStreak=0;ntpStarted=false;ntpSynced=false;
+      connectWifi();
+      if(!face.paired)face.status="正在连接 Wi-Fi";
+    }
   }
   void saveUI(const Face &face){prefs.putUInt("ui3",face.prefs.packed());}
   void saveDaily(const Study &s){prefs.putBytes("daily4",&s.journal,sizeof(s.journal));}
@@ -394,7 +442,7 @@ public:
     auto oldStatus=face.status,oldIP=face.ip,oldLock=face.lock,oldTime=face.time;
     auto oldNotice=face.noticeId,oldTask=face.taskId,oldPraise=face.praiseId,oldCustomVer=s.custom.version;
     size_t oldQueue=s.offlineQueue.size();
-    bool changed=false,available=s.available,charging=face.charging,model=face.model,asking=s.asking;
+    bool changed=false,available=s.available,charging=face.charging,model=face.model,cloudAi=face.cloudAi,asking=s.asking;
     int battery=face.battery,goal=face.goal,date=face.calendar.date,oldPoints=face.sailPoints;
     unsigned done=s.journal.done;
     while(Serial.available()){
@@ -404,8 +452,42 @@ public:
         line="";
       }else if(line.length()<768)line+=c;
     }
+    if(s.page==Page::WifiSetup){
+      instruments(s,face);
+      return changed||face.battery!=battery||face.charging!=charging||oldTime!=face.time||oldStatus!=face.status;
+    }
     bool wifi=WiFi.status()==WL_CONNECTED;
     face.ip=wifi?WiFi.localIP().toString().c_str():"";
+    if(wifi&&!face.paired&&!ntpSynced){
+      if(!ntpStarted){
+        configTzTime("CST-8","ntp.aliyun.com","pool.ntp.org");
+        ntpStarted=true;
+      }
+      time_t nowSec=time(nullptr);
+      if(nowSec>1700000000){
+        struct tm tm{};
+        localtime_r(&nowSec,&tm);
+        if(syncClock(face,{(tm.tm_year+1900)*10000+(tm.tm_mon+1)*100+tm.tm_mday,
+                           tm.tm_hour*3600+tm.tm_min*60+tm.tm_sec},false))ntpSynced=true;
+      }
+    }
+    if(!face.paired){
+      if(wifi){
+        failStreak=0;
+        face.status=aiKey.length()?"DeepSeek AI 已就绪":"Wi-Fi 已连接 · 独立模式";
+      }else if(ssid.length()){
+        uint32_t waitMs=PowerPolicy::pollIntervalMs(awake,false,false,failStreak);
+        if(millis()-started>waitMs){
+          started=millis();if(failStreak<4)failStreak++;
+          WiFi.reconnect();
+          face.status="请检查 2.4G 网络";
+        }else if(face.status!="请检查 2.4G 网络"){
+          face.status="正在连接 Wi-Fi";
+        }
+      }else{
+        face.status="离线体验 · 可手机配网";
+      }
+    }
     if(face.paired&&!expired){
       if(!wifi){
         face.online=false;face.status="正在连接 Wi-Fi";
@@ -416,7 +498,7 @@ public:
           face.status="请检查网络或密码";
         }
       }else{
-        bool urgent=!s.pending.empty()||opId.length()>0||s.asking||!s.offlineQueue.empty();
+        bool urgent=!s.pending.empty()||opId.length()>0||(s.asking&&hostModel)||!s.offlineQueue.empty();
         uint32_t interval=PowerPolicy::pollIntervalMs(awake,face.online,urgent,failStreak);
         if(millis()-lastPoll>=interval){
           bool grading=!s.pending.empty();
@@ -434,12 +516,32 @@ public:
         }
       }
     }
+    bool useCloudAi=wifi&&aiKey.length()>0&&(!face.paired||!hostModel);
+    face.cloudAi=useCloudAi;
+    if(!face.paired)face.model=useCloudAi;
+    else if(useCloudAi)face.model=true;
+    if(useCloudAi){
+      if(s.asking&&s.page==Page::Model&&face.lock.empty()){
+        std::string ans;
+        if(cloud.consume(ans)){s.explanation=ans;s.asking=false;changed=true;}
+        else if(!cloud.isBusy()){
+          if(!cloud.start(s,aiUrl,aiKey,aiModel)){
+            s.explanation="无法发起 AI 请求，请检查网络。";
+            s.asking=false;changed=true;
+          }
+        }
+      }else if(!s.asking){
+        cloud.cancel();
+      }
+    }else{
+      cloud.cancel();
+    }
     instruments(s,face);
     if(PowerPolicy::lowBatteryGuard(face.battery,face.charging)){
       if(face.wakeEnabled){face.wakeEnabled=false;changed=true;}
       if(face.prefs.light>0){face.prefs.light=0;changed=true;}
     }
-    changed|=face.battery!=battery||face.charging!=charging||s.asking!=asking||model!=face.model||
+    changed|=face.battery!=battery||face.charging!=charging||s.asking!=asking||model!=face.model||cloudAi!=face.cloudAi||
              face.goal!=goal||date!=face.calendar.date||done!=s.journal.done||face.sailPoints!=oldPoints||
              s.custom.version!=oldCustomVer||s.offlineQueue.size()!=oldQueue;
     return changed||available!=s.available||oldStatus!=face.status||oldIP!=face.ip||oldLock!=face.lock||oldTime!=face.time||

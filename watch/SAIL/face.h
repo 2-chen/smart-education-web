@@ -151,7 +151,7 @@ struct Face : Controls {
   Calendar calendar;
   PolicyCache policy;
   int battery=-1,goal=14,flagCount=0,sailPoints=0,streakDays=0,streakFreezes=0;
-  bool charging=false,model=false,streakToday=false,offlineReady=false;
+  bool charging=false,model=false,cloudAi=false,streakToday=false,offlineReady=false;
   Text noticeId,noticeTitle,noticeBody;
   Text taskId,taskFrom,taskTitle;
   Text praiseId,praiseFrom,praiseText;
@@ -367,12 +367,15 @@ struct Face : Controls {
         Text row;int y=182;
         for(const char *p=s.explanation.c_str();*p;){
           auto from=p;decode(p);Text ch(from,p-from);
-          if(run(row+ch,0,0,23,0,false)>340){label(row,y,23,ink);row.clear();y+=34;}
+          if(run(row+ch,0,0,23,0,false)>340){
+            label(row,y,23,ink);row.clear();y+=34;
+            if(y>=380)break;
+          }
           row+=ch;
         }
-        if(y<380)label(row,y,23,ink);
+        if(y<380&&!row.empty())label(row,y,23,ink);
       }
-      label("电脑 AI 生成 · 请核对",429,23,muted);
+      label(cloudAi?"DeepSeek AI 生成 · 请核对":"电脑 AI 生成 · 请核对",429,23,muted);
       return;
     }
     top("小帆 AI");
@@ -405,8 +408,9 @@ struct Face : Controls {
     for(int y=0;y<36;y++)std::copy_n(sailMark+y*28,28,pixels+(y+26)*W+62);
     label(calendar.valid()?time:"SAIL",44,29,white,144);
     line(194,40,204,49,muted);line(204,49,214,40,muted);
-    if(online)wifi(258,46,mint);else disc(248,46,5,muted);
-    label(online?"已连接":"离线体验",45,23,online?mint:muted,320);
+    bool netLive=online||!ip.empty();
+    if(netLive)wifi(258,46,mint);else disc(248,46,5,muted);
+    label(online?"已连接":cloudAi?"AI 在线":!ip.empty()?"已联网":"离线体验",45,23,netLive?mint:muted,320);
     for(int y=0;y<192;y++)std::copy_n(sailSea+y*370,370,pixels+W*(78+y)+20);
     for(int y=0;y<124;y++)std::copy_n(subjectsArt+y*370,370,pixels+W*(283+y)+20);
     label("腕上三题",138,38,white,129);
@@ -551,10 +555,24 @@ struct Face : Controls {
     unsigned c=ip.empty()?muted:mint;
     wifi(205,151,c);
     label(ip.empty()?"Wi-Fi 未连接":ip,196,29,white);
-    label(status,244,23,c);
-    if(!ip.empty())button(A::Update,"无线更新",342);
-    else label("用电脑配对台通过 USB 绑定",340,23,muted);
+    label(status,244,23,c,205,340);
+    if(!ip.empty()){
+      button(A::WifiSetup,"手机配网",342,172,accent,114,72);
+      button(A::Update,"无线更新",342,172,soft,296,72);
+    }else{
+      button(A::WifiSetup,"手机配网",342,306,accent,205,74);
+    }
     button(A::Clear,"清除连接",431,262,0x361e2b,205,70,red);
+  }
+  void wifiSetup(){
+    top("手机配网");
+    tile(205,214,364,218,34,0x142433);
+    wifi(205,142,blue);
+    label("1. 手机连接手表热点",188,23,ink);
+    label("SAIL-Watch",226,38,mint);
+    label("2. 打开浏览器访问 192.168.4.1",272,23,white,205,344);
+    label("选择 2.4G Wi-Fi 或手机热点",304,23,muted,205,344);
+    button(A::Back,"停止配网",424,264,soft,205,72);
   }
   void update(){
     top("无线更新","",white,percent<0);
@@ -776,6 +794,7 @@ struct Face : Controls {
           break;
         }
         if(p==Page::Network){p=s.networkParent;s.networkParent=Page::Settings;}
+        else if(p==Page::WifiSetup){p=Page::Network;}
         else if(p==Page::Model){s.asking=false;p=Page::Guide;}
         else if(p==Page::Guide){
           if(s.fromQuestion){p=Page::Question;s.suspended=Page::Home;}
@@ -788,6 +807,7 @@ struct Face : Controls {
         else if(p!=Page::Update)s.leave();
         break;
       case A::Network:s.networkParent=p;p=Page::Network;break;
+      case A::WifiSetup:p=Page::WifiSetup;break;
       case A::Clear:p=Page::Reset;break;
       case A::Settings:s.settingParent=p;p=Page::Settings;break;
       case A::Silent:prefs.silent=!prefs.silent;break;
@@ -838,6 +858,7 @@ struct Face : Controls {
     else if(s.page==Page::Reset)confirm(true);
     else if(s.page==Page::Settings)settings();
     else if(s.page==Page::Network)network();
+    else if(s.page==Page::WifiSetup)wifiSetup();
     else if(blocked()){
       disc(205,124,48,soft);
       for(int x:{195,215})tile(x,124,12,40,5,apricot);

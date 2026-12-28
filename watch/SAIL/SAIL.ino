@@ -3,6 +3,9 @@
 #include <Arduino_GFX_Library.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <WebServer.h>
+#include <DNSServer.h>
 #include <Preferences.h>
 #include <Update.h>
 #include <ESP_I2S.h>
@@ -11,6 +14,7 @@
 #include "face.h"
 #include "watch_network.h"
 #include "watch_update.h"
+#include "wifi_portal.h"
 #include "generatedVoice.h"
 #include "wake.h"
 #include "imu.h"
@@ -23,6 +27,7 @@ ImuWake imu;
 bool touching=false;
 WatchNetwork host;
 WirelessUpdate updater;
+WifiPortal portal;
 Study study;
 Face face{};
 bool dirty=true,awake=true,audioReady=false;
@@ -36,7 +41,7 @@ int slide=0;
 void paint(){
   // Optional second PSRAM surface. A slow panel skips intermediate frames.
   // Never keep the update code or a paused exercise in the transition.
-  bool animate=spare&&slide&&!face.prefs.reduced&&!face.blocked()&&study.page!=Page::Update;
+  bool animate=spare&&slide&&!face.prefs.reduced&&!face.blocked()&&study.page!=Page::Update&&study.page!=Page::WifiSetup;
   if(animate)std::swap(face.pixels,spare);
   face.draw(study);
   if(animate){
@@ -117,6 +122,8 @@ void activate(Action a){
   auto old=study.page;
   if(a==Action::Update)updater.start(study,face);
   else if(a==Action::Back&&old==Page::Update)updater.stop(study,face);
+  else if(a==Action::WifiSetup)portal.start(study,face,host.savedSsid(),host.savedModel(),host.hasAiKey());
+  else if(a==Action::Back&&old==Page::WifiSetup){portal.stop(study,face);host.resumeWifi();}
   else if(a==Action::Erase)host.reset();
   else if(a==Action::Miss||a==Action::Know){
     study.lastConf=a==Action::Know?(millis()-questionAt>8000?1:2):0;
@@ -279,6 +286,8 @@ void checkButton(){
     if(state==LOW&&study.page!=Page::Update){
       if(!awake){
         paint();display.setBrightness(face.prefs.brightness());awake=true;lastTap=millis();
+      }else if(study.page==Page::WifiSetup){
+        portal.stop(study,face);host.resumeWifi();dirty=true;lastTap=millis();
       }else if(study.page==Page::Dial){
         display.setBrightness(0);awake=false;
       }else if(study.pending.empty()){
@@ -290,12 +299,22 @@ void checkButton(){
 
 void loop(){
   checkButton();
-  if(!awake&&face.prefs.raiseWake&&study.page!=Page::Update&&imu.pollRaise(millis())){
+  if(!awake&&face.prefs.raiseWake&&study.page!=Page::Update&&study.page!=Page::WifiSetup&&imu.pollRaise(millis())){
     paint();display.setBrightness(face.prefs.brightness());awake=true;lastTap=millis();
   }
   touch();
   if(study.page==Page::Update){
     dirty|=updater.tick(study,face,paint);lastTap=millis();
+  }else if(study.page==Page::WifiSetup){
+    bool saved=portal.tick(study,face);
+    lastTap=millis();
+    if(saved){
+      host.applyPortal(study,face,portal.outSsid,portal.setSsid,portal.outPass,portal.setPass,portal.outAiKey,portal.setKey,portal.outAiModel,portal.setModel);
+      dirty=true;
+    }else if(!portal.isActive()){
+      host.resumeWifi();dirty=true;
+    }
+    dirty|=host.tick(study,face,awake);
   }else{
     if(study.focus.running&&millis()-lastFocusTick>=1000){
       lastFocusTick=millis();

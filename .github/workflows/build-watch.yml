@@ -1,0 +1,91 @@
+name: Build SAIL Watch Firmware
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'watch/**'
+      - 'docs/**'
+      - '.github/workflows/build-watch.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg flite fonts-noto-cjk python3-pil python3-cairosvg g++ curl
+
+      - name: Install arduino-cli and esp32 core 3.2.0
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sudo sh
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.2.0
+
+      - name: Fetch Waveshare Arduino_GFX and ESP-SR v1.9.5
+        run: |
+          mkdir -p /tmp/waveshare
+          git -C /tmp/waveshare init
+          git -C /tmp/waveshare remote add origin https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-2.06.git
+          git -C /tmp/waveshare fetch --depth 1 origin 3de8684cc3b27a8b6aa920157ecf399287528181
+          git -C /tmp/waveshare checkout FETCH_HEAD
+          git clone --depth 1 --branch v1.9.5 https://github.com/espressif/esp-sr.git /tmp/esp-sr
+
+      - name: Run Node.js test suite
+        run: |
+          node --test tests/*.test.js watch/tests/watch.test.js
+          node watch/tests/lan.mjs
+
+      - name: Generate watch assets and run C++ UI/study tests
+        run: |
+          NOTO_DIR=$(dirname "$(find /usr/share/fonts -name 'NotoSansCJK-Bold.ttc' | head -n 1)")
+          echo "NOTO=$NOTO_DIR" >> "$GITHUB_ENV"
+          NOTO="$NOTO_DIR" python3 watch/assets.py
+          g++ -std=c++17 watch/tests/study.cpp -o /tmp/test_study
+          /tmp/test_study
+          g++ -std=c++17 watch/tests/controls.cpp -o /tmp/test_controls
+          /tmp/test_controls
+
+      - name: Compile ESP32-S3 watch firmware
+        env:
+          WAVESHARE: /tmp/waveshare
+          ESP_SR: /tmp/esp-sr
+        run: |
+          bash watch/build.sh
+          ls -lh watch/windows/SAIL-*.bin watch/windows/firmware.sha256
+
+      - name: Upload firmware build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sail-watch-firmware
+          path: |
+            watch/windows/SAIL-USB.bin
+            watch/windows/SAIL-OTA.bin
+            watch/windows/firmware.sha256
+
+      - name: Publish firmware to watch-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view watch-latest >/dev/null 2>&1; then
+            gh release upload watch-latest watch/windows/SAIL-USB.bin watch/windows/SAIL-OTA.bin watch/windows/firmware.sha256 --clobber
+          else
+            gh release create watch-latest watch/windows/SAIL-USB.bin watch/windows/SAIL-OTA.bin watch/windows/firmware.sha256 \
+              --title "SAIL Watch Latest Firmware" \
+              --notes "Auto-built ESP32-S3-Touch-AMOLED-2.06 firmware with Phone SoftAP Wi-Fi Setup & direct DeepSeek AI."
+          fi
