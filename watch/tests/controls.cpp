@@ -157,6 +157,7 @@ int main(){
   s.focus.toggle();assert(s.focus.running);s.focus.tickSecond();assert(s.focus.remaining==899);draw();
   s.focus.reset();assert(!s.focus.running&&s.focus.remaining==900);
   s.custom.cards={{"smoke","烟","树","河","工厂烟囱"}};s.custom.version="12345678";s.custom.title="环保卡";
+  s.page=Page::Home;draw();
   f.navigate(s,A::CustomDeck,7);assert(s.page==Page::Custom);draw();
   s.custom.pick(0);draw();
   assert(voiceCommand(1,.95f)==1&&voiceCommand(5,.92f)==5&&voiceCommand(2,.5f)==0&&voiceCommand(6,.99f)==0);
@@ -221,6 +222,7 @@ int main(){
   f.paired=false;f.offlineReady=false;
   s=Study{};s.custom.version="v12deck1";s.custom.title="错题变式";
   s.custom.cards={{"2.4 × 0.6","1.44","14.4","0.144","乘小于1积变小"},{"recycle","回收","浪费","砍伐","re-cycle"}};
+  s.page=Page::Home;draw();
   f.navigate(s,A::CustomDeck,5);assert(s.page==Page::Custom&&!s.custom.retrying);draw();
   int oldCorrectSlot=0,wrongTap=0;
   for(int k=0;k<3;k++){if(s.custom.order[k]==0)oldCorrectSlot=k;else wrongTap=k;}
@@ -237,7 +239,7 @@ int main(){
   // v13 CustomDeck summary TeachDone + Overview custom deck handoff after daily goal
   assert(f.contains(A::TeachDone)&&f.contains(A::CustomDeck));
   f.navigate(s,A::TeachDone,0);assert(s.taught);draw();
-  f.navigate(s,A::CustomDeck,2);assert(!s.taught&&!s.custom.done);
+  f.navigate(s,A::CustomDeck,2);assert(!s.taught&&!s.custom.done);draw();
   // Backing out mid-deck preserves custom deck progress instead of resetting to card 0
   int curRight=0;for(int k=0;k<3;k++)if(s.custom.order[k]==0)curRight=k;
   assert(s.custom.pick(curRight));s.custom.nextCard(3);assert(s.custom.index==1&&s.custom.hasProgress());
