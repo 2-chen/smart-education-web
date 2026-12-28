@@ -18,7 +18,7 @@ data = json.loads(subprocess.check_output(['node','--input-type=module','-e',"""
  console.log(JSON.stringify({cards:cards(p),questions,version:version(p)}))
 """]))
 text = json.dumps(data, ensure_ascii=False)
-for name in ['face.h','controls.h','study.h','SAIL.ino','watch_network.h','watch_update.h','wifi_portal.h','cloud_ai.h']:
+for name in ['face.h','controls.h','study.h','SAIL.ino','watch_network.h','watch_update.h','wifi_portal.h','cloud_ai.h','apps.h']:
     if (src/name).exists():
         text += (src/name).read_text()
 text += pathlib.Path('docs/campus.js').read_text()+pathlib.Path('watch/watch.mjs').read_text()

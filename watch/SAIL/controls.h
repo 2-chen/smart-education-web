@@ -9,10 +9,20 @@ enum class Action {
   Miss,Know,Next,Teach,Hint,Repeat,Learn,Center,AI,Guide,Guided,Step,Ask,Example,Help,WakePanel,ToggleWake,Overview,Resume,ReturnDial,
   Inbox,AckNotice,DoneTask,SeenPraise,FlagTablet,TeachDone,Focus,FocusMin,FocusToggle,FocusReset,CustomDeck,EyeDone,RaiseWake,WifiSetup,
   WifiScan,WifiPage,WifiPick0,WifiPick1,WifiPick2,WifiPick3,WifiJoin,KeyBack,
+  Apps,OpenWordBook,OpenMath,OpenAiHub,OpenArcade,OpenToolbox,OpenSchedule,
+  BookNext,BookMode,BookAi,MathTier,MathAi,
+  AiPage,AiTopic0,AiTopic1,AiTopic2,AiAgain,
+  RedeemPlay,OpenGomoku,OpenSudoku,OpenGame24,GomokuLevel,GameNew,GameHint,
+  SudNum1,SudNum2,SudNum3,SudNum4,
+  TfCard0,TfCard1,TfCard2,TfCard3,TfOp0,TfOp1,TfOp2,TfOp3,
+  VibeApp0,VibeApp1,VibeApp2,VibeApp3,ToggleClassDemo,
   Key00,Key01,Key02,Key03,Key04,Key05,Key06,
   Key07,Key08,Key09,Key10,Key11,Key12,Key13,
   Key14,Key15,Key16,Key17,Key18,Key19,Key20,
-  Key21,Key22,Key23,Key24,Key25,Key26,Key27
+  Key21,Key22,Key23,Key24,Key25,Key26,Key27,
+  Key28,Key29,Key30,Key31,Key32,Key33,Key34,
+  Key35,Key36,Key37,Key38,Key39,Key40,Key41,
+  Key42,Key43,Key44,Key45,Key46,Key47,Key48
 };
 
 struct PreferencesUI {
@@ -44,7 +54,7 @@ struct RaiseDetector {
 
 // Hit areas are registered by the same draw calls that create their controls.
 struct Controls {
-  static constexpr int MAX_AREAS=40;
+  static constexpr int MAX_AREAS=64;
   struct Area{Action action;int x,y,w,h;};
   Area areas[MAX_AREAS];
   int count=0;
@@ -76,17 +86,17 @@ struct Gesture {
   }
   void move(Controls &ui,int px,int py){
     dx=px-x;dy=py-y;
-    if(ui.at(px,py)!=target||abs(dx)>32||abs(dy)>32)cancelled=true;
+    if(ui.at(px,py)!=target||abs(dx)>44||abs(dy)>44)cancelled=true;
     if(cancelled)ui.pressed=Action::None;
     ui.dragHint=ui.contains(Action::Overview)?swipe(ui):Action::None;
   }
   Action swipe(const Controls &ui)const{
-    if(abs(dy)>=94&&abs(dy)>abs(dx)*3/2){
+    if(abs(dy)>=64&&abs(dy)>abs(dx)*3/2){
       auto direction=dy<0?ui.up:ui.down;
       if(ui.contains(direction))return direction;
       return Action::None;
     }
-    if(abs(dx)>=110&&abs(dy)<68){
+    if(abs(dx)>=72&&abs(dy)<68){
       auto direction=dx<0?ui.left:ui.right;
       return ui.contains(direction)?direction:Action::None;
     }

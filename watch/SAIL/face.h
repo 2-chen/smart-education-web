@@ -357,28 +357,42 @@ struct Face : Controls {
     if(sound||wakeEnabled)
       button(A::ToggleWake,wakeEnabled?"关闭语音唤醒":"开启语音唤醒",416,298,wakeEnabled?soft:accent,205,66);
   }
+  int totalPts(const Study &s)const{return sailPoints+s.localPoints;}
+  bool inClassLock(const Study &s)const{
+    if(s.demoClassLock||blocked())return true;
+    return calendar.valid()&&policy.inClassTime(calendar.seconds);
+  }
+  static Text fmtClock(int sec){
+    if(sec<0)sec=0;
+    char b[16];snprintf(b,sizeof(b),"%02d:%02d",sec/60,sec%60);
+    return b;
+  }
   void assistant(const Study &s){
     bool resume=s.suspended!=Page::Home;
     auto card=s.recommendation[0];
     Text q=card.subject?maths[card.row][0]:english[card.row][0];
     if(s.page==Page::Model){
       top("小帆 AI");
-      label(q,131,29,blue);
+      label(s.aiCustomTitle.empty()?q:s.aiCustomTitle,126,29,blue,205,350);
       if(s.asking){
         orbAt(223,true);label("小帆正在想…",306,29,ink);
       }else{
-        Text row;int y=182;
+        Text row;int y=172;
+        int maxY=s.aiReturnPage!=Page::Guide?350:382;
         for(const char *p=s.explanation.c_str();*p;){
           auto from=p;decode(p);Text ch(from,p-from);
-          if(run(row+ch,0,0,23,0,false)>340){
-            label(row,y,23,ink);row.clear();y+=34;
-            if(y>=380)break;
+          if(run(row+ch,0,0,23,0,false)>342){
+            label(row,y,23,ink);row.clear();y+=33;
+            if(y>=maxY)break;
           }
           row+=ch;
         }
-        if(y<380&&!row.empty())label(row,y,23,ink);
+        if(y<maxY&&!row.empty())label(row,y,23,ink);
+        if(s.aiReturnPage==Page::AiHub&&cloudAi){
+          button(A::AiAgain,"再讲一个",394,196,soft,205,52,mint);
+        }
       }
-      label(cloudAi?"DeepSeek AI 生成 · 请核对":"电脑 AI 生成 · 请核对",429,23,muted);
+      label(cloudAi?"DeepSeek AI 生成 · 请核对":model?"电脑 AI 生成 · 请核对":"小帆精选知识卡 · 联网可无限生成",448,23,muted,205,360);
       return;
     }
     top("小帆 AI");
@@ -399,6 +413,9 @@ struct Face : Controls {
       button(s.step?A::Guided:A::Step,s.step?"去练习":"下一步",424);
       return;
     }
+    tile(334,60,106,50,25,0x143330);
+    label("导师舱",59,23,mint,334);
+    add(A::OpenAiHub,334,60,110,60);
     orbAt(142,true);
     bool miss=card.reason==1||card.reason==2||card.reason==5;
     label(resume?"接着上次的题目吧":miss?"这道错题，我们一起看":card.reason==3?"到时间复习这道题了":card.subject?"今天先练小数乘法":"今天先练英语单词",209,29,ink);
@@ -407,7 +424,7 @@ struct Face : Controls {
     button(A::Guided,resume?"继续练习":"带我练三题",435,300,accent,205,72);
   }
   void home(const Study &s){
-    down=A::Back;
+    down=A::Back;left=A::Apps;
     for(int y=0;y<36;y++)std::copy_n(sailMark+y*28,28,pixels+(y+26)*W+62);
     label(calendar.valid()?time:"SAIL",44,29,white,144);
     line(194,40,204,49,muted);line(204,49,214,40,muted);
@@ -433,18 +450,290 @@ struct Face : Controls {
       add(i?A::Times:A::Words,x,345,178,124);
     }
     add(A::Back,205,41,282,64);
-    button(A::Focus,"专注",449,104,0x152d2f,71,68,mint);
+    button(A::Apps,"百宝箱",449,104,0x152d2f,71,68,mint);
     button(A::Settings,"系统设置",449,146,soft,205,68,ink);
     if(!s.custom.cards.empty()){
       button(A::CustomDeck,"小工具",449,104,0x1a2c3d,339,68,blue);
       if(s.custom.hasProgress())disc(376,431,5,mint);
     }else if(hasInbox()){
       button(A::Inbox,!praiseId.empty()?"点赞":"消息",449,104,!praiseId.empty()?0x351e37:0x23203b,339,68,!praiseId.empty()?pink:lilac);
+    }else{
+      button(A::OpenArcade,"益智舱",449,104,0x352818,339,68,apricot);
     }
+  }
+  void appsLauncher(const Study &s){
+    top("应用百宝箱",std::to_string(totalPts(s))+"分",mint);
+    struct Entry{A act;const char *name,*sub;unsigned fill,tone;};
+    const Entry items[6]={
+      {A::OpenWordBook,"随身词书","4册主题 · 64词",0x2b1c38,pink},
+      {A::OpenMath,"速算连击","巧算 · 数感闯关",0x15273e,blue},
+      {A::OpenAiHub,"小帆导师","DeepSeek 问答",0x143330,mint},
+      {A::OpenArcade,"益智棋院","五子棋 · 数独",0x352818,apricot},
+      {A::OpenToolbox,"创客工坊","Vibe 共创工具",0x221f3a,lilac},
+      {A::OpenSchedule,"课表专注","番茄钟 · 课堂锁",0x192b35,ink}
+    };
+    for(int i=0;i<6;i++){
+      int x=(i&1)?296:114;
+      int y=162+(i/2)*116;
+      tile(x,y,172,104,28,items[i].fill);
+      label(items[i].name,y-14,29,items[i].tone,x,154);
+      label(items[i].sub,y+24,23,ink,x,154);
+      add(items[i].act,x,y,172,104);
+    }
+    label("答题与专注可赚取航海积分",472,23,muted,205,340);
+  }
+  void wordBookPage(const Study &s){
+    const auto &v=s.vocab;
+    const auto &cur=v.current();
+    top("随身词书",std::to_string(v.masteredCount(v.book))+"/16",pink);
+    button(A::BookNext,vocabBookTitles[v.book&3],132,244,0x261d38,146,46,lilac);
+    button(A::BookMode,v.quizMode?"切词卡":"切闯关",132,108,soft,332,46,ink);
+    label(cur.word,188,38,white,205,356);
+    label(Text("[ ")+cur.phonics+" ]",225,23,mint,205,340);
+    if(v.quizMode&&!v.answered){
+      for(int i=0;i<3;i++){
+        int y=282+i*70;
+        tile(205,y,352,60,24,soft);
+        disc(72,y,20,0x43263e);
+        label(Text(1,'A'+i),y,23,pink,72);
+        label(v.choiceText(i),y,29,white,222,244);
+        add(static_cast<A>(int(A::ChoiceA)+i),205,y,352,60);
+      }
+    }else{
+      bool ok=!v.quizMode||v.order[v.selected]==0;
+      if(v.quizMode){
+        label(ok?"答对啦 · +2 积分":"再记一下 · "+Text(cur.meaning),276,29,ok?mint:apricot,205,356);
+        example(cur.sentence,338);
+      }else if(v.flipped){
+        label(cur.meaning,276,29,pink,205,356);
+        example(cur.sentence,338);
+      }else{
+        tile(205,314,344,102,26,0x171928);
+        label("先根据音节拼读回忆词义",298,23,ink);
+        label("再点右下角翻看释义与例句",332,23,muted);
+      }
+      button(A::BookAi,"AI 助记",434,168,0x143330,114,64,mint);
+      if(!v.quizMode&&!v.flipped)button(A::Flip,"看释义",434,168,accent,296,64);
+      else button(A::Next,"下一词",434,168,accent,296,64);
+    }
+  }
+  void mathChallengePage(const Study &s){
+    const auto &m=s.mathDrill;
+    const char *tiers[3]={"巧算口算王","小数与数感","生活应用题"};
+    top("速算连击",m.streak>0?"连击x"+std::to_string(m.streak):std::to_string(totalPts(s))+"分",blue);
+    button(A::MathTier,Text("题型 · ")+tiers[m.tier%3]+" (点此切换)",132,348,0x16263b,205,46,blue);
+    label(m.prompt,192,38,white,205,362);
+    if(!m.answered){
+      for(int i=0;i<3;i++){
+        int y=272+i*74;
+        tile(205,y,352,62,24,soft);
+        disc(72,y,20,0x1d3954);
+        label(Text(1,'A'+i),y,23,blue,72);
+        label(m.options[m.order[i]],y,29,white,222,244);
+        add(static_cast<A>(int(A::ChoiceA)+i),205,y,352,62);
+      }
+    }else{
+      unsigned tone=m.correct?mint:apricot;
+      label(m.correct?(m.streak>=3?"连击奖励 · +4 积分!":"答对啦 · +2 积分"):"正确答案 · "+m.options[0],258,29,tone,205,356);
+      tile(205,334,352,88,24,0x151828);
+      label(m.tip,334,23,ink,205,332);
+      button(A::MathAi,"AI 讲思路",434,168,0x143330,114,64,mint);
+      button(A::Next,"下一题",434,168,accent,296,64);
+    }
+  }
+  void aiHubPage(const Study &s){
+    top("小帆导师",cloudAi?"AI在线":"本地卡",mint);
+    int base=(s.aiHubPage&1)*3;
+    const unsigned fills[3]={0x14302f,0x19253d,0x2b1d38};
+    const unsigned tones[3]={mint,blue,pink};
+    for(int i=0;i<3;i++){
+      const auto &tp=aiTopics[base+i];
+      int y=156+i*96;
+      tile(205,y,360,84,26,fills[i]);
+      label(tp.title,y-14,29,tones[i],190,300);
+      label(tp.subtitle,y+22,23,ink,190,300);
+      chevron(356,y,1,muted,8);
+      add(static_cast<A>(int(A::AiTopic0)+i),205,y,360,84);
+    }
+    button(A::AiPage,Text("换一批话题 ")+std::to_string((s.aiHubPage&1)+1)+"/2",438,252,soft,205,58);
+  }
+  void arcadePage(const Study &s){
+    top("益智棋院",std::to_string(totalPts(s))+"分",apricot);
+    if(inClassLock(s)){
+      disc(205,172,44,0x3a2419);
+      for(int x:{195,215})tile(x,172,10,36,4,apricot);
+      label("上课专注时段",254,38,white);
+      label("娱乐已自动锁止，下课后用积分开启",304,23,ink,205,348);
+      button(A::OpenSchedule,"查看今日课表",416,286,soft,205,68);
+      return;
+    }
+    tile(205,136,360,54,22,0x1c2135);
+    label("剩余 "+fmtClock(s.playSecLeft),135,23,s.playSecLeft>0?mint:apricot,118,176);
+    tile(308,136,144,44,22,totalPts(s)>=10?accent:soft);
+    label("10分+5分钟",135,23,totalPts(s)>=10?white:muted,308,134);
+    add(A::RedeemPlay,308,136,148,50);
+
+    struct GItem{A act;const char *name;Text sub;unsigned fill,tone;};
+    GItem games[3]={
+      {A::OpenGomoku,"腕上五子棋",Text(s.gomoku.rankTitle())+" · 胜"+std::to_string(s.gomoku.wins)+"局",0x2b2218,apricot},
+      {A::OpenSudoku,"四宫格数独","已通关 "+std::to_string(s.sudoku.solvedCount)+" 局",0x17283b,blue},
+      {A::OpenGame24,"巧算 24 点","已解出 "+std::to_string(s.game24.solved)+" 题",0x241d38,lilac}
+    };
+    for(int i=0;i<3;i++){
+      int y=216+i*88;
+      tile(205,y,360,76,26,games[i].fill);
+      label(games[i].name,y-13,29,games[i].tone,188,280);
+      label(games[i].sub,y+21,23,ink,188,280);
+      chevron(356,y,1,muted,8);
+      add(games[i].act,205,y,360,76);
+    }
+    if(s.playSecLeft<=0)label("请先用 10 航海积分兑换时长",466,23,apricot);
+  }
+  void gomokuPage(const Study &s){
+    const auto &g=s.gomoku;
+    disc(54,48,25,soft);chevron(52,48,-1,white,9);
+    add(A::Back,54,48,76,60);
+    label("五子棋 "+fmtClock(s.playSecLeft),48,23,apricot,188,184);
+    tile(346,48,96,46,23,soft);label("重开",47,23,ink,346);
+    add(A::GameNew,346,48,96,48);
+
+    const char *lvls[3]={"入门","标准","高手"};
+    if(g.winner){
+      label(g.winner==1?"五子连珠！你赢啦 +8分":g.winner==2?"小帆AI获胜，点重开再战":"旗鼓相当 · 平局",98,23,g.winner==1?mint:apricot);
+    }else if(g.moves==0){
+      tile(205,98,252,36,18,0x1d233a);
+      label(Text("AI难度：")+lvls[g.level%3]+" (点此切换)",97,23,blue,205,240);
+      add(A::GomokuLevel,205,98,252,36);
+    }else{
+      label("执绿子先行 · 连成五子获胜",98,23,muted);
+    }
+
+    tile(205,292,344,340,22,0x1a1e2e);
+    for(int i=0;i<7;i++){
+      int p=61+i*48,q=148+i*48;
+      line(61,q,349,q,0x373e5a,1);
+      line(p,148,p,436,0x373e5a,1);
+    }
+    disc(205,292,4,0x58628a);
+    for(int r=0;r<7;r++){
+      int y=148+r*48;
+      for(int c=0;c<7;c++){
+        int x=61+c*48,idx=r*7+c;
+        uint8_t v=g.board[idx];
+        if(v==1){
+          disc(x,y,18,mint);
+          if(g.lastMove==idx)disc(x,y,5,bg);
+        }else if(v==2){
+          disc(x,y,18,pink);
+          if(g.lastMove==idx)disc(x,y,5,white);
+        }
+        add(static_cast<A>(int(A::Key00)+idx),x,y,44,44);
+      }
+    }
+  }
+  void sudokuPage(const Study &s){
+    const auto &sd=s.sudoku;
+    disc(54,48,25,soft);chevron(52,48,-1,white,9);
+    add(A::Back,54,48,76,60);
+    label("数独 "+fmtClock(s.playSecLeft),48,23,blue,188,184);
+    tile(346,48,96,46,23,soft);label("新题",47,23,ink,346);
+    add(A::GameNew,346,48,96,48);
+
+    for(int r=0;r<4;r++){
+      int y=134+r*64+(r>=2?6:0);
+      for(int c=0;c<4;c++){
+        int x=94+c*72+(c>=2?6:0),idx=r*4+c;
+        bool sel=(sd.selected==idx)&&!sd.won;
+        bool bad=sd.hasConflict(idx);
+        unsigned fill=sel?accent:sd.given[idx]?0x182236:soft;
+        if(bad)fill=0x481f2c;
+        tile(x,y,64,56,14,fill);
+        if(sd.grid[idx]){
+          unsigned fg=bad?red:sd.given[idx]?blue:white;
+          label(std::to_string(sd.grid[idx]),y,29,fg,x);
+        }
+        add(static_cast<A>(int(A::Key00)+idx),x,y,64,56);
+      }
+    }
+    if(sd.won){
+      label("恭喜通关！逻辑满分 +6 积分",408,29,mint,205,364);
+    }else{
+      for(int n=1;n<=4;n++){
+        int x=68+(n-1)*91;
+        tile(x,412,76,56,18,0x23263a);
+        label(std::to_string(n),411,29,white,x);
+        add(static_cast<A>(int(A::SudNum1)+n-1),x,412,76,56);
+      }
+      label(sd.conflict?"红字有重复，每行每列每宫需 1-4":"点空格，再点下方数字填入",468,23,sd.conflict?red:muted,205,356);
+    }
+  }
+  void game24Page(const Study &s){
+    const auto &tf=s.game24;
+    disc(54,48,25,soft);chevron(52,48,-1,white,9);
+    add(A::Back,54,48,76,60);
+    label("24点 "+fmtClock(s.playSecLeft),48,23,lilac,188,184);
+    tile(346,48,96,46,23,soft);label(tf.won?"下一题":"重置",47,23,tf.won?mint:ink,346);
+    add(A::GameNew,346,48,96,48);
+
+    for(int i=0;i<4;i++){
+      int x=(i&1)?288:122,y=(i<2)?142:224;
+      bool sel=(tf.picked==i)&&!tf.used[i];
+      tile(x,y,148,70,22,tf.used[i]?0x12131d:sel?accent:soft);
+      if(!tf.used[i])label(std::to_string(tf.nums[i]),y,38,white,x);
+      add(static_cast<A>(int(A::TfCard0)+i),x,y,148,70);
+    }
+    const char *ops[4]={"+","-","×","÷"};
+    for(int i=0;i<4;i++){
+      int x=68+i*91;
+      bool sel=(tf.op==i);
+      tile(x,308,76,56,18,sel?accent:0x23263a);
+      label(ops[i],307,29,white,x);
+      add(static_cast<A>(int(A::TfOp0)+i),x,308,76,56);
+    }
+    label(tf.showHint?tf.hintText():tf.status,368,23,tf.won?mint:tf.showHint?blue:ink,205,360);
+    button(A::GameHint,tf.showHint?"隐藏解法":"看解法提示",432,224,0x1d233a,205,58,blue);
+  }
+  void toolboxPage(const Study &s){
+    top("创客小工具");
+    const unsigned tones[4]={pink,mint,blue,apricot};
+    for(int i=0;i<4;i++){
+      const auto &app=builtinMiniApps[i];
+      int y=146+i*76;
+      tile(205,y,362,66,22,soft);
+      label(app.title,y-12,29,tones[i],182,276);
+      label(Text("作者 · ")+app.author,y+19,23,muted,182,276);
+      chevron(356,y,1,muted,7);
+      add(static_cast<A>(int(A::VibeApp0)+i),205,y,362,66);
+    }
+    if(!s.custom.cards.empty()){
+      button(A::CustomDeck,"继续当前："+s.custom.title,452,296,0x1a2c3d,205,52,blue);
+    }else{
+      label("支持从 SAIL Studio 平板端同步新作品",454,23,muted,205,350);
+    }
+  }
+  void schedulePage(const Study &s){
+    top("今日课表");
+    tile(338,60,102,50,25,0x152d2f);
+    label("番茄钟",59,23,mint,338);
+    add(A::Focus,338,60,104,56);
+
+    int curMin=calendar.valid()?calendar.seconds/60:-1;
+    for(int i=0;i<5;i++){
+      const auto &ls=dailyLessons[i];
+      bool now=(curMin>=ls.startMin&&curMin<ls.endMin)||
+               (s.demoClassLock&&i==1);
+      int y=136+i*54;
+      tile(205,y,364,46,16,now?0x272046:soft);
+      label(ls.timeStr,y,23,now?mint:muted,94,132);
+      label(Text(ls.subject)+" · "+ls.topic,y,23,white,262,202);
+    }
+    button(A::ToggleClassDemo,
+           s.demoClassLock?"上课锁止中 · 点此模拟下课":"路演演示：一键模拟上课锁止",
+           434,332,s.demoClassLock?0x461e2e:accent,205,64,s.demoClassLock?red:white);
   }
   void focusPage(const Study &s){
     const auto &f=s.focus;
-    top("腕上专注",sailPoints>0?std::to_string(sailPoints)+"分":"");
+    top("腕上专注",totalPts(s)>0?std::to_string(totalPts(s))+"分":"");
     int total=f.minutes*60;
     float pct=total>0?float(total-f.remaining)/total:0.f;
     ring(205,205,0,6.283f,soft,76,8);
@@ -807,8 +1096,26 @@ struct Face : Controls {
     }
   }
   void ring(int x,int y,float start,float end,unsigned c,int radius=73,int thickness=8){
-    for(float angle=start;angle<end;angle+=.012f)
-      disc(x+int(std::round(radius*sinf(angle))),y-int(std::round(radius*cosf(angle))),thickness,c);
+    if(end<=start)return;
+    bool full=(end-start)>=6.27f;
+    int outer=radius+thickness+1;
+    int inner=std::max(0,radius-thickness-1);
+    int outer2=outer*outer,inner2=inner*inner;
+    for(int j=-outer;j<=outer;j++){
+      for(int i=-outer;i<=outer;i++){
+        int r2=i*i+j*j;
+        if(r2<inner2||r2>outer2)continue;
+        if(!full){
+          float a=atan2f(float(i),float(-j));
+          if(a<0.f)a+=6.2831853f;
+          if(a<start&&a+6.2831853f<=end)a+=6.2831853f;
+          if(a<start||a>end)continue;
+        }
+        float d=std::fabs(std::sqrt(float(r2))-float(radius));
+        int alpha=std::min(255,int((float(thickness)+0.85f-d)*255.f));
+        if(alpha>0)dot(x+i,y+j,c,alpha);
+      }
+    }
   }
   void summary(const Study &s){
     top(s.quick?"本轮小结":"练习完成");
@@ -894,11 +1201,112 @@ struct Face : Controls {
       case A::Step:s.step=1;break;
       case A::Guided:s.guided(paired,seed);break;
       case A::Ask:case A::Example:
+        s.aiCustomTitle.clear();s.aiCustomPrompt.clear();s.aiReturnPage=Page::Guide;
         s.asking=true;s.explanation.clear();s.topic=action==A::Example;p=Page::Model;break;
+      case A::Apps:p=Page::Apps;break;
+      case A::OpenWordBook:s.vocab.prepareQuiz(seed);p=Page::WordBook;break;
+      case A::BookNext:s.vocab.selectBook((s.vocab.book+1)&3,seed);break;
+      case A::BookMode:s.vocab.quizMode=!s.vocab.quizMode;s.vocab.prepareQuiz(seed);break;
+      case A::BookAi:{
+        const auto &cur=s.vocab.current();
+        s.aiCustomTitle=cur.word;
+        s.aiCustomPrompt=Text("用自然拼读和有趣画面联想，教小学生秒记英语单词 ")+cur.word+"（"+cur.meaning+"），并附一个短例句。";
+        s.aiReturnPage=Page::WordBook;
+        if(cloudAi){s.asking=true;s.explanation.clear();}
+        else{s.asking=false;s.explanation=Text("音节拆分：")+cur.phonics+" · "+cur.meaning+"。例句："+cur.sentence;}
+        p=Page::Model;break;
+      }
+      case A::OpenMath:
+        if(s.mathDrill.prompt.empty())s.mathDrill.generate(seed);
+        p=Page::MathChallenge;break;
+      case A::MathTier:
+        s.mathDrill.tier=(s.mathDrill.tier+1)%3;
+        s.mathDrill.generate(seed);break;
+      case A::MathAi:
+        s.aiCustomTitle=s.mathDrill.prompt;
+        s.aiCustomPrompt=Text("用简单直观的数感巧算方法，给五年级学生一步步讲清 ")+s.mathDrill.prompt+"（答案 "+s.mathDrill.options[0]+"）。";
+        s.aiReturnPage=Page::MathChallenge;
+        if(cloudAi){s.asking=true;s.explanation.clear();}
+        else{s.asking=false;s.explanation=s.mathDrill.tip;}
+        p=Page::Model;break;
+      case A::OpenAiHub:p=Page::AiHub;break;
+      case A::AiPage:s.aiHubPage=(s.aiHubPage+1)&1;break;
+      case A::AiTopic0:case A::AiTopic1:case A::AiTopic2:{
+        int idx=(s.aiHubPage&1)*3+(int(action)-int(A::AiTopic0));
+        const auto &tp=aiTopics[idx%6];
+        s.aiCustomTitle=tp.title;
+        s.aiCustomPrompt=tp.prompt;
+        s.aiReturnPage=Page::AiHub;
+        if(cloudAi){s.asking=true;s.explanation.clear();}
+        else{s.asking=false;s.explanation=tp.offline;}
+        p=Page::Model;break;
+      }
+      case A::AiAgain:
+        if(cloudAi&&!s.aiCustomPrompt.empty()){
+          s.asking=true;s.explanation.clear();
+        }
+        break;
+      case A::OpenArcade:p=Page::Arcade;break;
+      case A::RedeemPlay:
+        if(s.localPoints>=10){s.localPoints-=10;s.playSecLeft=std::min(3600,s.playSecLeft+300);}
+        else if(sailPoints>=10){sailPoints-=10;s.playSecLeft=std::min(3600,s.playSecLeft+300);}
+        break;
+      case A::OpenGomoku:
+        if(!inClassLock(s)&&s.playSecLeft>0){p=Page::Gomoku;}
+        break;
+      case A::OpenSudoku:
+        if(!inClassLock(s)&&s.playSecLeft>0){
+          if(s.sudoku.grid[0]==0&&s.sudoku.sol[0]==0)s.sudoku.newPuzzle(seed);
+          p=Page::Sudoku;
+        }
+        break;
+      case A::OpenGame24:
+        if(!inClassLock(s)&&s.playSecLeft>0){
+          if(s.game24.status.empty())s.game24.load(seed%10);
+          p=Page::Game24;
+        }
+        break;
+      case A::GomokuLevel:s.gomoku.level=(s.gomoku.level+1)%3;break;
+      case A::GameNew:
+        if(p==Page::Gomoku)s.gomoku.reset();
+        else if(p==Page::Sudoku)s.sudoku.newPuzzle(seed);
+        else if(p==Page::Game24){
+          if(s.game24.won)s.game24.nextPuzzle();
+          else s.game24.resetCurrent();
+        }
+        break;
+      case A::GameHint:
+        if(p==Page::Game24)s.game24.showHint=!s.game24.showHint;
+        break;
+      case A::SudNum1:case A::SudNum2:case A::SudNum3:case A::SudNum4:
+        if(p==Page::Sudoku){
+          bool wasWon=s.sudoku.won;
+          s.sudoku.place(uint8_t(1+int(action)-int(A::SudNum1)));
+          if(!wasWon&&s.sudoku.won)s.addPoints(6);
+        }
+        break;
+      case A::TfCard0:case A::TfCard1:case A::TfCard2:case A::TfCard3:
+        if(p==Page::Game24){
+          bool wasWon=s.game24.won;
+          s.game24.tapCard(int(action)-int(A::TfCard0));
+          if(!wasWon&&s.game24.won)s.addPoints(5);
+        }
+        break;
+      case A::TfOp0:case A::TfOp1:case A::TfOp2:case A::TfOp3:
+        if(p==Page::Game24)s.game24.tapOp(int(action)-int(A::TfOp0));
+        break;
+      case A::OpenToolbox:p=Page::Toolbox;break;
+      case A::VibeApp0:case A::VibeApp1:case A::VibeApp2:case A::VibeApp3:
+        s.loadBuiltinMiniApp(int(action)-int(A::VibeApp0),seed);break;
+      case A::OpenSchedule:p=Page::Schedule;break;
+      case A::ToggleClassDemo:s.demoClassLock=!s.demoClassLock;break;
       case A::Back:
         if(p==Page::WakePanel){p=Page::Center;break;}
         if(p==Page::Overview){p=Page::Dial;break;}
         if(p==Page::Inbox){p=Page::Overview;break;}
+        if(p==Page::Apps){p=Page::Home;break;}
+        if(p==Page::WordBook||p==Page::MathChallenge||p==Page::AiHub||p==Page::Arcade||p==Page::Toolbox||p==Page::Schedule){p=Page::Apps;break;}
+        if(p==Page::Gomoku||p==Page::Sudoku||p==Page::Game24){p=Page::Arcade;break;}
         if(p==Page::Focus||p==Page::Custom){p=Page::Home;break;}
         if(blocked()&&p!=Page::Network&&p!=Page::Settings&&p!=Page::Reset&&p!=Page::Center){
           s.asking=false;s.leave();p=Page::Dial;
@@ -907,7 +1315,11 @@ struct Face : Controls {
         if(p==Page::Network){p=s.networkParent;s.networkParent=Page::Settings;}
         else if(p==Page::WifiSetup||p==Page::WifiList){p=Page::Network;}
         else if(p==Page::WifiPass){s.wifiHint.clear();p=Page::WifiList;}
-        else if(p==Page::Model){s.asking=false;p=Page::Guide;}
+        else if(p==Page::Model){
+          s.asking=false;
+          p=s.aiReturnPage;
+          s.aiCustomTitle.clear();s.aiCustomPrompt.clear();s.aiReturnPage=Page::Guide;
+        }
         else if(p==Page::Guide){
           if(s.fromQuestion){p=Page::Question;s.suspended=Page::Home;}
           else p=Page::Assistant;
@@ -967,9 +1379,14 @@ struct Face : Controls {
       case A::Repeat:s.open(s.quick?2:s.subject,paired,seed);break;
       case A::Speak:s.heard=true;break;
       case A::Reveal:s.revealed=true;break;
-      case A::Flip:p=Page::Answer;break;
+      case A::Flip:
+        if(p==Page::WordBook)s.vocab.flipped=true;
+        else p=Page::Answer;
+        break;
       case A::Next:
         if(p==Page::Custom){s.flagged=false;s.custom.nextCard(seed);}
+        else if(p==Page::WordBook)s.vocab.next(seed);
+        else if(p==Page::MathChallenge)s.mathDrill.generate(seed);
         else s.advance(paired);
         break;
       case A::Teach:s.teach();break;
@@ -980,7 +1397,7 @@ struct Face : Controls {
       case A::DoneTask:taskId.clear();taskFrom.clear();taskTitle.clear();break;
       case A::Hint:s.hint=!s.hint;break;
       default:
-        if(action>=A::Key00&&action<=A::Key27){
+        if(p==Page::WifiPass&&action>=A::Key00&&action<=A::Key27){
           const char *tok=kbToken(s.kbMode,int(action)-int(A::Key00));
           s.wifiHint.clear();
           if(strcmp(tok,"123")==0)s.kbMode=0;
@@ -989,6 +1406,13 @@ struct Face : Controls {
           else if(strcmp(tok,"符")==0)s.kbMode=3;
           else if(strcmp(tok,"空")==0){if(s.wifiPass.size()<63)s.wifiPass+=' ';}
           else if(tok[0]&&!tok[1]&&s.wifiPass.size()<63)s.wifiPass+=tok[0];
+        }else if(p==Page::Gomoku&&action>=A::Key00&&action<=A::Key48){
+          int prevWins=s.gomoku.wins;
+          s.gomoku.play(int(action)-int(A::Key00),seed);
+          if(s.gomoku.wins>prevWins)s.addPoints(8);
+        }else if(p==Page::Sudoku&&action>=A::Key00&&action<=A::Key15){
+          int cell=int(action)-int(A::Key00);
+          if(!s.sudoku.given[cell])s.sudoku.selected=cell;
         }
         break;
     }
@@ -1021,6 +1445,16 @@ struct Face : Controls {
     else if(s.page==Page::Focus)focusPage(s);
     else if(s.page==Page::EyeRest)eyeRest(s);
     else if(s.page==Page::Custom)customStudy(s);
+    else if(s.page==Page::Apps)appsLauncher(s);
+    else if(s.page==Page::WordBook)wordBookPage(s);
+    else if(s.page==Page::MathChallenge)mathChallengePage(s);
+    else if(s.page==Page::AiHub)aiHubPage(s);
+    else if(s.page==Page::Arcade)arcadePage(s);
+    else if(s.page==Page::Gomoku)gomokuPage(s);
+    else if(s.page==Page::Sudoku)sudokuPage(s);
+    else if(s.page==Page::Game24)game24Page(s);
+    else if(s.page==Page::Toolbox)toolboxPage(s);
+    else if(s.page==Page::Schedule)schedulePage(s);
     else if(s.page==Page::Home)home(s);
     else if(s.page==Page::Assistant||s.page==Page::Guide||s.page==Page::Model)assistant(s);
     else if(s.page==Page::Teach)teach(s);
@@ -1034,7 +1468,7 @@ struct Face : Controls {
     }
     if(s.page==Page::Overview)left=A::Back;
     if(contains(A::Help))left=A::Help;
-    if(s.page!=Page::WifiPass&&right==A::None&&contains(A::Back))right=A::Back;
+    if(s.page!=Page::WifiPass&&s.page!=Page::Gomoku&&s.page!=Page::Sudoku&&right==A::None&&contains(A::Back))right=A::Back;
     if(pressed!=A::None)for(int i=0;i<count;i++){
       auto r=areas[i];
       if(r.action!=pressed)continue;

@@ -152,26 +152,30 @@ public:
     ready=false;
     portEXIT_CRITICAL(&mux);
 
-    Card q=s.recommendation[0];
-    if(q.subject<0||q.subject>1||q.row<0||q.row>=Study::length(q.subject)){
-      portENTER_CRITICAL(&mux);busy=false;portEXIT_CRITICAL(&mux);return false;
-    }
-    bool isExample=s.topic!=0;
     String user;
-    if(q.subject){
-      String expr=maths[q.row][0],ans=maths[q.row][1];
-      if(isExample){
-        user="用贴近小学生的购物或生活场景，给小数乘法 "+expr+" 举一个简短例子并说清怎么点小数点。";
-      }else{
-        user="换一种简单直观的方法，教五年级学生算 "+expr+"（答案"+ans+"），提醒小数点位置。";
-        if(s.lastWrongSlot==1||s.lastWrongSlot==2)user+="刚才选错了小数点位数。";
-      }
+    if(!s.aiCustomPrompt.empty()){
+      user=s.aiCustomPrompt.c_str();
     }else{
-      String word=english[q.row][0],meaning=english[q.row][1];
-      if(isExample){
-        user="给五年级小学生造一个包含英文单词 "+word+"（"+meaning+"）的简短生活例句并附中文意思。";
+      Card q=s.recommendation[0];
+      if(q.subject<0||q.subject>1||q.row<0||q.row>=Study::length(q.subject)){
+        portENTER_CRITICAL(&mux);busy=false;portEXIT_CRITICAL(&mux);return false;
+      }
+      bool isExample=s.topic!=0;
+      if(q.subject){
+        String expr=maths[q.row][0],ans=maths[q.row][1];
+        if(isExample){
+          user="用贴近小学生的购物或生活场景，给小数乘法 "+expr+" 举一个简短例子并说清怎么点小数点。";
+        }else{
+          user="换一种简单直观的方法，教五年级学生算 "+expr+"（答案"+ans+"），提醒小数点位置。";
+          if(s.lastWrongSlot==1||s.lastWrongSlot==2)user+="刚才选错了小数点位数。";
+        }
       }else{
-        user="用自然拼读或联想记忆法，换一种有趣方式教五年级小学生记住单词 "+word+"（"+meaning+"）。";
+        String word=english[q.row][0],meaning=english[q.row][1];
+        if(isExample){
+          user="给五年级小学生造一个包含英文单词 "+word+"（"+meaning+"）的简短生活例句并附中文意思。";
+        }else{
+          user="用自然拼读或联想记忆法，换一种有趣方式教五年级小学生记住单词 "+word+"（"+meaning+"）。";
+        }
       }
     }
     Job *job=new Job{

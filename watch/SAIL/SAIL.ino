@@ -10,6 +10,7 @@
 #include <Update.h>
 #include <ESP_I2S.h>
 #include <Wire.h>
+#include <esp_log.h>
 #include "es8311.h"
 #include "face.h"
 #include "watch_network.h"
@@ -37,6 +38,15 @@ bool lastBtnState=HIGH;
 
 uint16_t *spare=nullptr;
 int slide=0;
+
+void initTouch(bool active){
+  Wire.beginTransmission(0x38);Wire.write(0x86);Wire.write(active?0x00:0x01);Wire.endTransmission();
+  Wire.beginTransmission(0x38);Wire.write(0xA5);Wire.write(0x00);Wire.endTransmission();
+}
+void resetTouchChip(){
+  digitalWrite(9,LOW);delay(6);digitalWrite(9,HIGH);delay(45);
+  initTouch(true);
+}
 
 void paint(){
   // Optional second PSRAM surface. A slow panel skips intermediate frames.
@@ -125,9 +135,8 @@ void activate(Action a){
   else if(a==Action::WifiSetup)portal.start(study,face,host.savedSsid(),host.savedModel(),host.hasAiKey());
   else if(a==Action::Back&&old==Page::WifiSetup){portal.stop(study,face);host.resumeWifi();}
   else if(a==Action::WifiScan){
-    study.page=Page::WifiList;study.wifiPage=0;face.wifiScanning=true;
-    paint();
-    host.scanWifiList(study,face);
+    study.page=Page::WifiList;study.wifiPage=0;
+    host.startWifiScan(study,face);
   }
   else if(a==Action::Back&&old==Page::WifiList){
     face.navigate(study,a,esp_random());
@@ -145,6 +154,7 @@ void activate(Action a){
   else if(a==Action::Miss||a==Action::Know){
     study.lastConf=a==Action::Know?(millis()-questionAt>8000?1:2):0;
     host.submit(study,face,a==Action::Know);
+    if(a==Action::Know){study.addPoints(2);host.saveOS(study);}
   }
   else if(a==Action::FlagTablet){
     if(study.page==Page::Custom)host.enqueue(study,face,String("{\"type\":\"flag\",\"deck\":\"custom\",\"row\":")+study.custom.index+"}");
@@ -170,8 +180,22 @@ void activate(Action a){
     host.enqueue(study,face,String("{\"type\":\"seenPraise\",\"id\":\"")+face.praiseId.c_str()+"\"}");
     face.navigate(study,a,esp_random());
   }else if(a>=Action::ChoiceA&&a<=Action::ChoiceC){
-    if(study.page==Page::Custom){
-      if(study.custom.pick(int(a)-int(Action::ChoiceA))){
+    int slot=int(a)-int(Action::ChoiceA);
+    if(study.page==Page::WordBook){
+      if(study.vocab.pick(slot)){
+        study.addPoints(2);
+        if(!face.paired||face.portableOffline()){study.journal.done++;host.saveDaily(study);}
+      }
+      host.saveOS(study);
+    }else if(study.page==Page::MathChallenge){
+      if(study.mathDrill.pick(slot)){
+        study.addPoints(study.mathDrill.streak>=3?4:2);
+        if(!face.paired||face.portableOffline()){study.journal.done++;host.saveDaily(study);}
+      }
+      host.saveOS(study);
+    }else if(study.page==Page::Custom){
+      if(study.custom.pick(slot)){
+        if(study.custom.correct){study.addPoints(2);host.saveOS(study);}
         if(!face.paired||face.portableOffline()){
           study.journal.done++;
           host.saveDaily(study);
@@ -180,12 +204,15 @@ void activate(Action a){
       }
     }else{
       if(!study.subject&&face.quiet())study.revealed=true;
-      bool willBeOk=study.order[int(a)-int(Action::ChoiceA)]==0;
+      bool willBeOk=study.order[slot]==0;
       study.lastConf=!willBeOk?0:(study.assisted||millis()-questionAt>8000)?1:2;
-      host.submit(study,face,int(a)-int(Action::ChoiceA));
+      host.submit(study,face,slot);
+      if(willBeOk){study.addPoints(2);host.saveOS(study);}
     }
   }else{
+    int prevPts=study.localPoints,prevPlay=study.playSecLeft;
     face.navigate(study,a,esp_random());
+    if(study.localPoints!=prevPts||study.playSecLeft!=prevPlay)host.saveOS(study);
     if(a==Action::Speak)speak();
     if(a==Action::Brightness||a==Action::Silent||a==Action::Motion||a==Action::RaiseWake){
       host.saveUI(face);
@@ -206,17 +233,19 @@ void activate(Action a){
 void touch(){
   static Gesture g;
   static bool ignore=false;
-  static int released=0;
   static uint32_t began=0;
+  static int i2cErrors=0;
   Wire.beginTransmission(0x38);Wire.write(0x02);
-  if(Wire.endTransmission(false)!=0||Wire.requestFrom(0x38,5)!=5)return;
+  if(Wire.endTransmission(false)!=0||Wire.requestFrom(0x38,5)!=5){
+    if(awake&&++i2cErrors>=35){i2cErrors=0;resetTouchChip();}
+    return;
+  }
+  i2cErrors=0;
   int count=Wire.read()&15;
   int x=(Wire.read()&15)<<8;x|=Wire.read();
   int y=(Wire.read()&15)<<8;y|=Wire.read();
   touching=count!=0||g.down;
   if(!count){
-    if(released<2)released++;
-    if(released<2)return;
     ignore=false;
     if(g.down){
       Action a=g.release(face);
@@ -224,16 +253,16 @@ void touch(){
       if(millis()-began<2500){
         activate(a);
         if(study.page!=Page::Dial)listener.poll(false);
-        if(slide&&abs(g.dx)>=110&&abs(g.dy)<68)slide=g.dx>0?-1:1;
+        if(slide&&abs(g.dx)>=72&&abs(g.dy)<68)slide=g.dx>0?-1:1;
       }
       lastTap=millis();
     }
     return;
   }
-  released=0;
   if(ignore)return;
-  if(!awake||count!=1||x>=410||y>=502||(!g.down&&millis()-lastTap<100)){
+  if(!awake||count!=1||x>=410||y>=502){
     if(!awake){
+      initTouch(true);
       paint();
       display.setBrightness(face.prefs.brightness());awake=true;
     }
@@ -249,8 +278,10 @@ void touch(){
 }
 
 void setup(){
+  Serial.setTxTimeoutMs(0);
   Serial.setRxBufferSize(1024);
   Serial.begin(115200);
+  esp_log_level_set("*",ESP_LOG_NONE);
   pinMode(46,OUTPUT);digitalWrite(46,LOW);
   pinMode(0,INPUT_PULLUP);
   face.pixels=(uint16_t*)ps_malloc(Face::W*Face::H*2);
@@ -259,14 +290,13 @@ void setup(){
   }
   spare=(uint16_t*)ps_malloc(Face::W*Face::H*2);
   Wire.begin(15,14,400000);
-  pinMode(9,OUTPUT);digitalWrite(9,LOW);delay(20);digitalWrite(9,HIGH);delay(150);
-  Wire.beginTransmission(0x38);Wire.write(0xA5);Wire.write(0x01);
-  if(Wire.endTransmission())Serial.println("SAIL: FT3168 not found");
+  Wire.setTimeOut(15);
+  pinMode(9,OUTPUT);digitalWrite(9,LOW);delay(20);digitalWrite(9,HIGH);delay(120);
+  initTouch(true);
   host.begin(study,face);
   imu.begin();
   display.setBrightness(face.prefs.brightness());
   face.sound=audioReady=startAudio();paint();
-  if(!audioReady)Serial.println("SAIL: ES8311 not ready");
   lastTap=millis();
 }
 void checkWake(){
@@ -302,6 +332,7 @@ void checkButton(){
     lastBtnState=state;
     if(state==LOW&&study.page!=Page::Update){
       if(!awake){
+        initTouch(true);
         paint();display.setBrightness(face.prefs.brightness());awake=true;lastTap=millis();
       }else if(study.page==Page::WifiSetup){
         portal.stop(study,face);host.resumeWifi();dirty=true;lastTap=millis();
@@ -310,7 +341,7 @@ void checkButton(){
         if(WiFi.status()!=WL_CONNECTED)host.resumeWifi();
         dirty=true;lastTap=millis();
       }else if(study.page==Page::Dial){
-        display.setBrightness(0);awake=false;
+        display.setBrightness(0);awake=false;initTouch(false);
       }else if(study.pending.empty()){
         study.asking=false;study.leave();study.page=Page::Dial;dirty=true;lastTap=millis();
       }
@@ -321,6 +352,7 @@ void checkButton(){
 void loop(){
   checkButton();
   if(!awake&&face.prefs.raiseWake&&study.page!=Page::Update&&study.page!=Page::WifiSetup&&imu.pollRaise(millis())){
+    initTouch(true);
     paint();display.setBrightness(face.prefs.brightness());awake=true;lastTap=millis();
   }
   touch();
@@ -343,8 +375,9 @@ void loop(){
         dirty=true;
         if(study.focus.finished&&!study.focus.reported){
           study.focus.reported=true;
+          study.addPoints(10);host.saveOS(study);
           host.enqueue(study,face,String("{\"type\":\"focus\",\"minutes\":")+study.focus.minutes+"}");
-          if(!awake){paint();display.setBrightness(face.prefs.brightness());awake=true;lastTap=millis();}
+          if(!awake){initTouch(true);paint();display.setBrightness(face.prefs.brightness());awake=true;lastTap=millis();}
         }
       }
     }else if(!study.focus.running){lastFocusTick=millis();}
@@ -352,6 +385,17 @@ void loop(){
       lastEyeTick=millis();
       if(study.page==Page::EyeRest&&study.eyeRestSec>0){
         study.eyeRestSec--;dirty=true;
+      }else if(awake&&study.playingGame()){
+        if(face.inClassLock(study)){
+          study.page=Page::Arcade;dirty=true;
+        }else if(study.playSecLeft>0){
+          study.playSecLeft--;
+          if(study.playSecLeft==0){study.page=Page::Arcade;host.saveOS(study);}
+          else if(study.playSecLeft%15==0)host.saveOS(study);
+          dirty=true;
+        }else{
+          study.page=Page::Arcade;dirty=true;
+        }
       }else if(awake&&study.practicing()&&!face.blocked()){
         if(face.portableOffline()&&face.policy.known&&face.policy.leftScreenSec>0){
           face.policy.leftScreenSec--;
@@ -369,9 +413,9 @@ void loop(){
         activeScreenSec=std::max(0,activeScreenSec-5);
       }
     }
-    uint32_t sleepTimeout=study.page==Page::WifiPass?180000u:60000u;
+    uint32_t sleepTimeout=(study.page==Page::WifiPass||study.playingGame())?180000u:60000u;
     if(awake&&!study.focus.running&&study.page!=Page::EyeRest&&millis()-lastTap>=sleepTimeout){
-      display.setBrightness(0);awake=false;
+      display.setBrightness(0);awake=false;initTouch(false);
       if(study.pending.empty()){
         if(study.page==Page::WifiList||study.page==Page::WifiPass){
           if(WiFi.status()!=WL_CONNECTED)host.resumeWifi();

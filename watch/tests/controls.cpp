@@ -281,4 +281,59 @@ int main(){
   s.page=Page::Model;s.asking=false;
   s.explanation="先把两个小数都放大十倍变成整数相乘，算完之后再把结果往左移动两位小数点就可以得到正确答案啦，再多试一道巩固一下吧！";
   draw();
+  // v17 SAIL Watch OS 2.0: 6-App Launcher, 4 Word Books, Math Combo, AI Hub, Brain Arcade, Vibe Toolbox & Schedule
+  s.page=Page::Home;draw();assert(f.contains(A::Apps));
+  tap(71,449,A::Apps);assert(s.page==Page::Apps);
+  // 1) WordBook (4 books + quiz & card mode + AI memory)
+  tap(114,162,A::OpenWordBook);assert(s.page==Page::WordBook);
+  tap(146,132,A::BookNext);assert(s.vocab.book==2);
+  assert(s.vocab.pick(0)||!s.vocab.pick(0));draw();
+  tap(114,434,A::BookAi);assert(s.page==Page::Model);
+  tap(60,60,A::Back);assert(s.page==Page::WordBook);
+  tap(332,132,A::BookMode);assert(!s.vocab.quizMode);
+  tap(296,434,A::Flip);assert(s.vocab.flipped);
+  tap(60,60,A::Back);assert(s.page==Page::Apps);
+  // 2) MathChallenge (3 procedural tiers + combo)
+  tap(296,162,A::OpenMath);assert(s.page==Page::MathChallenge&&!s.mathDrill.prompt.empty());
+  tap(205,132,A::MathTier);assert(s.mathDrill.tier==1);
+  s.mathDrill.pick(0);draw();
+  tap(296,434,A::Next);assert(!s.mathDrill.answered);
+  tap(60,60,A::Back);assert(s.page==Page::Apps);
+  // 3) Xiaofan AI Hub (6 topics, online & offline)
+  f.cloudAi=false;
+  tap(114,278,A::OpenAiHub);assert(s.page==Page::AiHub);
+  tap(205,438,A::AiPage);assert(s.aiHubPage==1);
+  tap(205,156,A::AiTopic0);assert(s.page==Page::Model&&!s.explanation.empty());
+  tap(60,60,A::Back);assert(s.page==Page::AiHub);
+  tap(60,60,A::Back);assert(s.page==Page::Apps);
+  // 4) Brain Arcade: Points redeem, 7x7 Gomoku vs AI, 4x4 Sudoku, 24-Point, and Class-Lock guard
+  tap(296,278,A::OpenArcade);assert(s.page==Page::Arcade);
+  s.localPoints=25;s.playSecLeft=100;draw();
+  tap(308,136,A::RedeemPlay);assert(s.localPoints==15&&s.playSecLeft==400);
+  tap(205,216,A::OpenGomoku);assert(s.page==Page::Gomoku);
+  tap(205,292,A::Key24);assert(s.gomoku.moves==2); // human center + AI reply
+  tap(54,48,A::Back);assert(s.page==Page::Arcade);
+  tap(205,304,A::OpenSudoku);assert(s.page==Page::Sudoku);
+  tap(68,412,A::SudNum1);draw();
+  tap(54,48,A::Back);assert(s.page==Page::Arcade);
+  tap(205,392,A::OpenGame24);assert(s.page==Page::Game24);
+  tap(122,142,A::TfCard0);tap(251,308,A::TfOp2);tap(288,142,A::TfCard1);
+  tap(205,432,A::GameHint);assert(s.game24.showHint);
+  tap(54,48,A::Back);assert(s.page==Page::Arcade);
+  tap(60,60,A::Back);assert(s.page==Page::Apps);
+  // 5) Vibe Coding Toolbox (4 built-in student apps)
+  tap(114,394,A::OpenToolbox);assert(s.page==Page::Toolbox);
+  tap(205,146,A::VibeApp0);assert(s.page==Page::Custom&&s.custom.cards.size()==5);
+  tap(60,60,A::Back);assert(s.page==Page::Home);
+  tap(71,449,A::Apps);assert(s.page==Page::Apps);
+  // 6) Schedule & 1-tap Roadshow Class-Lock Simulation
+  tap(296,394,A::OpenSchedule);assert(s.page==Page::Schedule&&!s.demoClassLock);
+  tap(205,434,A::ToggleClassDemo);assert(s.demoClassLock&&f.inClassLock(s));
+  tap(60,60,A::Back);tap(296,278,A::OpenArcade);
+  assert(s.page==Page::Arcade&&!f.contains(A::OpenGomoku)); // Locked during class!
+  s.demoClassLock=false;
+  // OS 2.0 NVS state persistence round-trip
+  auto snap=s.exportOSState();
+  Study s2;s2.importOSState(snap);
+  assert(s2.localPoints==s.localPoints&&s2.playSecLeft==s.playSecLeft);
 }

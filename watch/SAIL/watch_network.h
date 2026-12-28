@@ -360,6 +360,10 @@ public:
       Journal j{};
       if(prefs.getBytes("daily4",&j,sizeof(j))==sizeof(j)&&j.day>0&&j.day==face.calendar.date)s.journal=j;
     }
+    if(prefs.getBytesLength("os2")==sizeof(SailOSPersistence)){
+      SailOSPersistence osSt{};
+      if(prefs.getBytes("os2",&osSt,sizeof(osSt))==sizeof(osSt))s.importOSState(osSt);
+    }
     instruments(s,face);
     if(face.paired){
       face.goal=0;face.status="正在连接";
@@ -385,11 +389,20 @@ public:
   const String &savedModel()const{return aiModel;}
   bool hasAiKey()const{return aiKey.length()>0;}
   void resumeWifi(){if(ssid.length()){failStreak=0;connectWifi();}}
-  void scanWifiList(Study &s,Face &face){
+  void startWifiScan(Study &s,Face &face){
     face.wifiList.clear();
+    s.wifiPage=0;
+    face.wifiScanning=true;
     WiFi.mode(WIFI_STA);
     WiFi.disconnect(false,false);
-    int n=WiFi.scanNetworks(false,false,false,180);
+    WiFi.scanDelete();
+    int r=WiFi.scanNetworks(true,false,false,150);
+    if(r!=WIFI_SCAN_RUNNING&&r<0)face.wifiScanning=false;
+  }
+  bool pollWifiScan(Study &s,Face &face){
+    if(!face.wifiScanning)return false;
+    int n=WiFi.scanComplete();
+    if(n==WIFI_SCAN_RUNNING)return false;
     if(n>0){
       std::vector<int> idx(n);
       for(int i=0;i<n;i++)idx[i]=i;
@@ -408,6 +421,7 @@ public:
     s.wifiPage=0;
     face.wifiScanning=false;
     if(ssid.length()&&s.page!=Page::WifiList&&s.page!=Page::WifiPass)connectWifi();
+    return true;
   }
   void connectDirect(Study &s,Face &face,const String &ns,const String &np){
     if(!ns.length()||ns.length()>32||np.length()>63)return;
@@ -433,6 +447,7 @@ public:
   }
   void saveUI(const Face &face){prefs.putUInt("ui3",face.prefs.packed());}
   void saveDaily(const Study &s){prefs.putBytes("daily4",&s.journal,sizeof(s.journal));}
+  void saveOS(const Study &s){auto st=s.exportOSState();prefs.putBytes("os2",&st,sizeof(st));}
   void savePolicy(const Face &face){if(face.policy.known)prefs.putBytes("pol2",&face.policy,sizeof(face.policy));}
   void reset(){
     prefs.clear();prefs.end();
@@ -488,9 +503,11 @@ public:
       }else if(line.length()<768)line+=c;
     }
     if(s.page==Page::WifiSetup||s.page==Page::WifiList||s.page==Page::WifiPass){
+      bool scanDone=pollWifiScan(s,face);
       instruments(s,face);
-      return changed||face.battery!=battery||face.charging!=charging||oldTime!=face.time||oldStatus!=face.status;
+      return changed||scanDone||face.battery!=battery||face.charging!=charging||oldTime!=face.time||oldStatus!=face.status;
     }
+    if(face.wifiScanning)changed|=pollWifiScan(s,face);
     bool wifi=WiFi.status()==WL_CONNECTED;
     face.ip=wifi?WiFi.localIP().toString().c_str():"";
     if(wifi&&!face.paired&&!ntpSynced){

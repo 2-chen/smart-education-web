@@ -1,10 +1,16 @@
 #pragma once
 #include "generated.h"
+#include "apps.h"
 #include <string>
 #include <array>
 #include <vector>
 
-enum class Page {Dial, Overview, Inbox, Focus, Custom, EyeRest, Center, WakePanel, Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach, Settings, Network, WifiSetup, WifiList, WifiPass, Switch, Reset, Update};
+enum class Page {
+  Dial, Overview, Inbox, Focus, Custom, EyeRest, Center, WakePanel,
+  Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach,
+  Settings, Network, WifiSetup, WifiList, WifiPass, Switch, Reset, Update,
+  Apps, WordBook, MathChallenge, AiHub, Arcade, Gomoku, Sudoku, Game24, Toolbox, Schedule
+};
 struct Card {
   int subject=0,row=0,reason=0;
 };
@@ -172,6 +178,48 @@ struct Study {
   std::string wifiTarget,wifiPass,wifiHint;
   int wifiPage=0,kbMode=0;
   bool wifiOpen=false;
+  WordTrainer vocab;
+  MathDrill mathDrill;
+  GomokuGame gomoku;
+  Sudoku4 sudoku;
+  TwentyFourGame game24;
+  int localPoints=20,playSecLeft=300,aiHubPage=0;
+  bool demoClassLock=false;
+  std::string aiCustomTitle,aiCustomPrompt;
+  Page aiReturnPage=Page::Guide;
+  void addPoints(int pts){if(pts>0)localPoints=std::min(9999,localPoints+pts);}
+  void loadBuiltinMiniApp(int idx,unsigned rseed){
+    const auto &app=builtinMiniApps[idx&3];
+    custom=CustomDeck{};
+    custom.version=app.ver;
+    custom.title=app.title;
+    custom.wanted=custom.version;
+    for(const auto &r:app.rows)custom.cards.push_back({r.q,r.a,r.d1,r.d2,r.hint});
+    flagged=false;taught=false;
+    custom.start(rseed);
+    page=Page::Custom;
+  }
+  SailOSPersistence exportOSState()const{
+    SailOSPersistence st;
+    st.localPoints=localPoints;
+    st.playSecLeft=playSecLeft;
+    st.gomokuWins=gomoku.wins;
+    st.sudokuSolved=sudoku.solvedCount;
+    st.tfSolved=game24.solved;
+    st.mathBest=mathDrill.bestStreak;
+    for(int i=0;i<4;i++)st.wordMastered[i]=vocab.mastered[i];
+    return st;
+  }
+  void importOSState(const SailOSPersistence &st){
+    if(st.magic!=0x53414932)return;
+    localPoints=std::max(0,std::min(9999,st.localPoints));
+    playSecLeft=std::max(0,std::min(3600,st.playSecLeft));
+    gomoku.wins=std::max(0,st.gomokuWins);
+    sudoku.solvedCount=std::max(0,st.sudokuSolved);
+    game24.solved=std::max(0,st.tfSolved);
+    mathDrill.bestStreak=std::max(0,st.mathBest);
+    for(int i=0;i<4;i++)vocab.mastered[i]=st.wordMastered[i];
+  }
   void pushOffline(const std::string &id,const std::string &json){
     if(id.empty()||json.empty())return;
     for(const auto &q:offlineQueue)if(q.id==id)return;
@@ -308,7 +356,10 @@ struct Study {
   const char *side(int i) const {return subject ? maths[row][i] : english[row][i];}
   const char *quiz(int i) const {return subject ? timesQuiz[row][i] : wordsQuiz[row][i];}
   bool practicing() const {
-    return page==Page::Assistant||page==Page::Guide||page==Page::Model||page==Page::Question || page==Page::Answer || page==Page::Result || page==Page::Teach || page==Page::Custom;
+    return page==Page::Assistant||page==Page::Guide||page==Page::Model||page==Page::Question||page==Page::Answer||page==Page::Result||page==Page::Teach||page==Page::Custom||page==Page::WordBook||page==Page::MathChallenge||page==Page::AiHub;
+  }
+  bool playingGame() const {
+    return page==Page::Gomoku||page==Page::Sudoku||page==Page::Game24;
   }
   Plan localPlan()const{
     Plan plan;
