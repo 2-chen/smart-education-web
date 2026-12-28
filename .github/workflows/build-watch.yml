@@ -49,6 +49,7 @@ jobs:
 
       - name: Run Node.js test suite
         run: |
+          npm ci
           node --test tests/*.test.js watch/tests/watch.test.js
           node watch/tests/lan.mjs
 
