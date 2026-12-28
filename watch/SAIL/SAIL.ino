@@ -41,7 +41,7 @@ int slide=0;
 void paint(){
   // Optional second PSRAM surface. A slow panel skips intermediate frames.
   // Never keep the update code or a paused exercise in the transition.
-  bool animate=spare&&slide&&!face.prefs.reduced&&!face.blocked()&&study.page!=Page::Update&&study.page!=Page::WifiSetup;
+  bool animate=spare&&slide&&!face.prefs.reduced&&!face.blocked()&&study.page!=Page::Update&&study.page!=Page::WifiSetup&&study.page!=Page::WifiList&&study.page!=Page::WifiPass;
   if(animate)std::swap(face.pixels,spare);
   face.draw(study);
   if(animate){
@@ -124,6 +124,23 @@ void activate(Action a){
   else if(a==Action::Back&&old==Page::Update)updater.stop(study,face);
   else if(a==Action::WifiSetup)portal.start(study,face,host.savedSsid(),host.savedModel(),host.hasAiKey());
   else if(a==Action::Back&&old==Page::WifiSetup){portal.stop(study,face);host.resumeWifi();}
+  else if(a==Action::WifiScan){
+    study.page=Page::WifiList;study.wifiPage=0;face.wifiScanning=true;
+    paint();
+    host.scanWifiList(study,face);
+  }
+  else if(a==Action::Back&&old==Page::WifiList){
+    face.navigate(study,a,esp_random());
+    if(WiFi.status()!=WL_CONNECTED)host.resumeWifi();
+  }
+  else if(a==Action::WifiJoin){
+    if(!study.wifiPass.empty()&&study.wifiPass.size()<8){
+      study.wifiHint="密码至少 8 位（免密请删空）";
+    }else{
+      study.wifiHint.clear();
+      host.connectDirect(study,face,study.wifiTarget.c_str(),study.wifiPass.c_str());
+    }
+  }
   else if(a==Action::Erase)host.reset();
   else if(a==Action::Miss||a==Action::Know){
     study.lastConf=a==Action::Know?(millis()-questionAt>8000?1:2):0;
@@ -288,6 +305,10 @@ void checkButton(){
         paint();display.setBrightness(face.prefs.brightness());awake=true;lastTap=millis();
       }else if(study.page==Page::WifiSetup){
         portal.stop(study,face);host.resumeWifi();dirty=true;lastTap=millis();
+      }else if(study.page==Page::WifiList||study.page==Page::WifiPass){
+        study.wifiHint.clear();study.page=Page::Network;
+        if(WiFi.status()!=WL_CONNECTED)host.resumeWifi();
+        dirty=true;lastTap=millis();
       }else if(study.page==Page::Dial){
         display.setBrightness(0);awake=false;
       }else if(study.pending.empty()){
@@ -348,9 +369,13 @@ void loop(){
         activeScreenSec=std::max(0,activeScreenSec-5);
       }
     }
-    if(awake&&!study.focus.running&&study.page!=Page::EyeRest&&millis()-lastTap>=60000){
+    uint32_t sleepTimeout=study.page==Page::WifiPass?180000u:60000u;
+    if(awake&&!study.focus.running&&study.page!=Page::EyeRest&&millis()-lastTap>=sleepTimeout){
       display.setBrightness(0);awake=false;
       if(study.pending.empty()){
+        if(study.page==Page::WifiList||study.page==Page::WifiPass){
+          if(WiFi.status()!=WL_CONNECTED)host.resumeWifi();
+        }
         study.asking=false;
         study.leave();study.page=Page::Dial;
         dirty=true;

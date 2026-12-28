@@ -7,7 +7,12 @@ enum class Action {
   None,Back,Quick,Words,Times,Settings,Network,Silent,Motion,Brightness,
   Update,Clear,Erase,Replace,Speak,Reveal,ChoiceA,ChoiceB,ChoiceC,Flip,
   Miss,Know,Next,Teach,Hint,Repeat,Learn,Center,AI,Guide,Guided,Step,Ask,Example,Help,WakePanel,ToggleWake,Overview,Resume,ReturnDial,
-  Inbox,AckNotice,DoneTask,SeenPraise,FlagTablet,TeachDone,Focus,FocusMin,FocusToggle,FocusReset,CustomDeck,EyeDone,RaiseWake,WifiSetup
+  Inbox,AckNotice,DoneTask,SeenPraise,FlagTablet,TeachDone,Focus,FocusMin,FocusToggle,FocusReset,CustomDeck,EyeDone,RaiseWake,WifiSetup,
+  WifiScan,WifiPage,WifiPick0,WifiPick1,WifiPick2,WifiPick3,WifiJoin,KeyBack,
+  Key00,Key01,Key02,Key03,Key04,Key05,Key06,
+  Key07,Key08,Key09,Key10,Key11,Key12,Key13,
+  Key14,Key15,Key16,Key17,Key18,Key19,Key20,
+  Key21,Key22,Key23,Key24,Key25,Key26,Key27
 };
 
 struct PreferencesUI {
@@ -39,13 +44,14 @@ struct RaiseDetector {
 
 // Hit areas are registered by the same draw calls that create their controls.
 struct Controls {
+  static constexpr int MAX_AREAS=40;
   struct Area{Action action;int x,y,w,h;};
-  Area areas[12];
+  Area areas[MAX_AREAS];
   int count=0;
   Action up=Action::None,down=Action::None,left=Action::None,right=Action::None;
   Action pressed=Action::None,dragHint=Action::None;
   void add(Action a,int x,int y,int w,int h){
-    if(a!=Action::None&&count<12)areas[count++]={a,x,y,w,h};
+    if(a!=Action::None&&count<MAX_AREAS)areas[count++]={a,x,y,w,h};
   }
   Action at(int x,int y)const{
     for(int i=0;i<count;i++){

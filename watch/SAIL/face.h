@@ -1,6 +1,7 @@
 #pragma once
 #include "controls.h"
 #include <cmath>
+#include <cstring>
 #include <algorithm>
 
 // Draw the same RGB565 surface on the panel and in the desktop preview.
@@ -16,7 +17,9 @@ struct Face : Controls {
     mint=0x65efd0, apricot=0xffbb73, blue=0x85ceff, lilac=0xb2a7ff, red=0xff7979;
   uint16_t *pixels;
   Text time="--:--",ip,lock,status="离线体验",code;
-  bool online=false,paired=false,playing=false;
+  bool online=false,paired=false,playing=false,wifiScanning=false;
+  struct WifiEntry{Text ssid;int rssi=0;bool open=false;};
+  std::vector<WifiEntry> wifiList;
   int percent=-1;
   static uint16_t color(unsigned c){
     return ((c>>8)&0xf800)|((c>>5)&0x7e0)|((c>>3)&31);
@@ -551,18 +554,126 @@ struct Face : Controls {
   }
   void network(){
     top("连接与更新");
-    tile(205,199,362,172,34,soft);
+    tile(205,186,362,148,32,soft);
     unsigned c=ip.empty()?muted:mint;
-    wifi(205,151,c);
-    label(ip.empty()?"Wi-Fi 未连接":ip,196,29,white);
-    label(status,244,23,c,205,340);
+    wifi(205,141,c);
+    label(ip.empty()?"Wi-Fi 未连接":ip,185,29,white);
+    label(status,228,23,c,205,340);
+    button(A::WifiScan,"手表连网",334,172,accent,114,68);
+    button(A::WifiSetup,"手机配网",334,172,0x1a2c3d,296,68,blue);
     if(!ip.empty()){
-      button(A::WifiSetup,"手机配网",342,172,accent,114,72);
-      button(A::Update,"无线更新",342,172,soft,296,72);
+      button(A::Update,"无线更新",431,172,soft,114,68);
+      button(A::Clear,"清除连接",431,172,0x361e2b,296,68,red);
     }else{
-      button(A::WifiSetup,"手机配网",342,306,accent,205,74);
+      button(A::Clear,"清除连接",431,262,0x361e2b,205,70,red);
     }
-    button(A::Clear,"清除连接",431,262,0x361e2b,205,70,red);
+  }
+  static const char *kbToken(int mode,int idx){
+    static const char *const m0[28]={
+      "1","2","3","4","5","6","7",
+      "8","9","0","@",".","_","-",
+      "!","#","$","%","&","*","+",
+      "?","/","=",":","符","abc","ABC"
+    };
+    static const char *const m1[28]={
+      "a","b","c","d","e","f","g",
+      "h","i","j","k","l","m","n",
+      "o","p","q","r","s","t","u",
+      "v","w","x","y","z","ABC","123"
+    };
+    static const char *const m2[28]={
+      "A","B","C","D","E","F","G",
+      "H","I","J","K","L","M","N",
+      "O","P","Q","R","S","T","U",
+      "V","W","X","Y","Z","abc","123"
+    };
+    static const char *const m3[28]={
+      "~","^","(",")","[","]","{",
+      "}","<",">","|","\\","'","\"",
+      ",",";","`","空",".","_","-",
+      "!","@","#","$","123","abc","ABC"
+    };
+    if(idx<0||idx>=28)return "";
+    return mode==1?m1[idx]:mode==2?m2[idx]:mode==3?m3[idx]:m0[idx];
+  }
+  void wifiListPage(const Study &s){
+    top("选择 Wi-Fi");
+    if(!wifiScanning){
+      tile(338,61,96,50,25,0x1a2c3d);
+      label("刷新",60,23,blue,338);
+      add(A::WifiScan,338,61,104,64);
+    }
+    if(wifiScanning){
+      wifi(205,210,blue);
+      label("正在搜索 2.4G 网络…",272,29,ink);
+      label("请稍候 1-2 秒",316,23,muted);
+      return;
+    }
+    if(wifiList.empty()){
+      wifi(205,204,muted);
+      label("未找到 2.4G 网络",264,29,ink);
+      label("请开启 2.4G 路由器或手机热点后点刷新",308,23,muted,205,356);
+      return;
+    }
+    int total=int(wifiList.size());
+    int start=(s.wifiPage*4>=total)?0:s.wifiPage*4;
+    int shown=std::min(4,total-start);
+    for(int i=0;i<shown;i++){
+      const auto &item=wifiList[start+i];
+      int y=144+i*76;
+      tile(205,y,364,66,24,soft);
+      unsigned sig=item.rssi>=-65?mint:item.rssi>=-78?blue:apricot;
+      wifi(58,y,sig);
+      label(item.ssid,y,29,white,186,200);
+      label(item.open?"免密":"密码",y,23,item.open?mint:muted,318);
+      chevron(358,y,1,muted,7);
+      add(static_cast<A>(int(A::WifiPick0)+i),205,y,364,66);
+    }
+    if(total>4){
+      button(A::WifiPage,"换一页 "+std::to_string(start/4+1)+"/"+std::to_string((total+3)/4),454,200,0x1d233a,205,54,blue);
+    }else{
+      label("仅支持 2.4 GHz 普通密码网络",456,23,muted,205,350);
+    }
+  }
+  void wifiPassPage(const Study &s){
+    disc(54,52,26,soft);chevron(52,52,-1,white,10);
+    add(A::Back,54,52,80,72);
+    label(s.wifiTarget.empty()?"输入密码":s.wifiTarget,52,23,blue,186,170);
+    tile(338,52,108,54,27,accent);
+    label("连接",51,23,white,338);
+    add(A::WifiJoin,338,52,108,54);
+
+    tile(162,118,268,52,20,0x16192a);
+    if(s.wifiPass.empty()){
+      label(s.wifiOpen?"免密网络，直接点连接":"点下方键盘输入密码",117,23,muted,162,246);
+    }else{
+      Text shown=s.wifiPass;
+      while(shown.size()>1&&run(shown,0,0,23,0,false)>242)shown.erase(0,1);
+      label(shown,117,29,white,162,246);
+    }
+    tile(348,118,78,52,20,0x361e2b);
+    label("退格",117,23,red,348);
+    add(A::KeyBack,348,118,78,52);
+
+    for(int r=0;r<4;r++){
+      int y=188+r*74;
+      for(int c=0;c<7;c++){
+        int idx=r*7+c;
+        int x=43+c*54;
+        const char *tok=kbToken(s.kbMode,idx);
+        bool fn=strlen(tok)>1;
+        tile(x,y,48,64,16,fn?0x28223a:soft);
+        label(tok,y,fn?23:29,fn?lilac:white,x,44);
+        add(static_cast<A>(int(A::Key00)+idx),x,y,48,64);
+      }
+    }
+    const char *hints[]={
+      "数字与符号 · 点 abc 切字母",
+      "小写字母 · 点 123 切数字",
+      "大写字母 · 点 abc 切小写",
+      "更多符号 · 点 123 返回"
+    };
+    label(s.wifiHint.empty()?hints[s.kbMode&3]:s.wifiHint,472,23,s.wifiHint.empty()?muted:apricot,205,340);
   }
   void wifiSetup(){
     top("手机配网");
@@ -794,7 +905,8 @@ struct Face : Controls {
           break;
         }
         if(p==Page::Network){p=s.networkParent;s.networkParent=Page::Settings;}
-        else if(p==Page::WifiSetup){p=Page::Network;}
+        else if(p==Page::WifiSetup||p==Page::WifiList){p=Page::Network;}
+        else if(p==Page::WifiPass){s.wifiHint.clear();p=Page::WifiList;}
         else if(p==Page::Model){s.asking=false;p=Page::Guide;}
         else if(p==Page::Guide){
           if(s.fromQuestion){p=Page::Question;s.suspended=Page::Home;}
@@ -808,6 +920,29 @@ struct Face : Controls {
         break;
       case A::Network:s.networkParent=p;p=Page::Network;break;
       case A::WifiSetup:p=Page::WifiSetup;break;
+      case A::WifiScan:s.wifiPage=0;p=Page::WifiList;break;
+      case A::WifiPage:
+        if(!wifiList.empty())s.wifiPage=(s.wifiPage+1)%((int(wifiList.size())+3)/4);
+        break;
+      case A::WifiPick0:case A::WifiPick1:case A::WifiPick2:case A::WifiPick3:{
+        int start=(s.wifiPage*4>=int(wifiList.size()))?0:s.wifiPage*4;
+        int idx=start+(int(action)-int(A::WifiPick0));
+        if(idx>=0&&idx<int(wifiList.size())){
+          s.wifiTarget=wifiList[idx].ssid;
+          s.wifiOpen=wifiList[idx].open;
+          s.wifiPass.clear();s.wifiHint.clear();s.kbMode=0;
+          p=Page::WifiPass;
+        }
+        break;
+      }
+      case A::KeyBack:
+        s.wifiHint.clear();
+        if(!s.wifiPass.empty())s.wifiPass.pop_back();
+        break;
+      case A::WifiJoin:
+        if(!s.wifiPass.empty()&&s.wifiPass.size()<8)s.wifiHint="密码至少 8 位（免密请删空）";
+        else{s.wifiHint.clear();p=Page::Network;}
+        break;
       case A::Clear:p=Page::Reset;break;
       case A::Settings:s.settingParent=p;p=Page::Settings;break;
       case A::Silent:prefs.silent=!prefs.silent;break;
@@ -844,7 +979,18 @@ struct Face : Controls {
       case A::AckNotice:noticeId.clear();noticeTitle.clear();noticeBody.clear();break;
       case A::DoneTask:taskId.clear();taskFrom.clear();taskTitle.clear();break;
       case A::Hint:s.hint=!s.hint;break;
-      default:break;
+      default:
+        if(action>=A::Key00&&action<=A::Key27){
+          const char *tok=kbToken(s.kbMode,int(action)-int(A::Key00));
+          s.wifiHint.clear();
+          if(strcmp(tok,"123")==0)s.kbMode=0;
+          else if(strcmp(tok,"abc")==0)s.kbMode=1;
+          else if(strcmp(tok,"ABC")==0)s.kbMode=2;
+          else if(strcmp(tok,"符")==0)s.kbMode=3;
+          else if(strcmp(tok,"空")==0){if(s.wifiPass.size()<63)s.wifiPass+=' ';}
+          else if(tok[0]&&!tok[1]&&s.wifiPass.size()<63)s.wifiPass+=tok[0];
+        }
+        break;
     }
   }
   void draw(const Study &s){
@@ -859,6 +1005,8 @@ struct Face : Controls {
     else if(s.page==Page::Settings)settings();
     else if(s.page==Page::Network)network();
     else if(s.page==Page::WifiSetup)wifiSetup();
+    else if(s.page==Page::WifiList)wifiListPage(s);
+    else if(s.page==Page::WifiPass)wifiPassPage(s);
     else if(blocked()){
       disc(205,124,48,soft);
       for(int x:{195,215})tile(x,124,12,40,5,apricot);
@@ -886,7 +1034,7 @@ struct Face : Controls {
     }
     if(s.page==Page::Overview)left=A::Back;
     if(contains(A::Help))left=A::Help;
-    if(right==A::None&&contains(A::Back))right=A::Back;
+    if(s.page!=Page::WifiPass&&right==A::None&&contains(A::Back))right=A::Back;
     if(pressed!=A::None)for(int i=0;i<count;i++){
       auto r=areas[i];
       if(r.action!=pressed)continue;

@@ -4,7 +4,7 @@
 #include <array>
 #include <vector>
 
-enum class Page {Dial, Overview, Inbox, Focus, Custom, EyeRest, Center, WakePanel, Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach, Settings, Network, WifiSetup, Switch, Reset, Update};
+enum class Page {Dial, Overview, Inbox, Focus, Custom, EyeRest, Center, WakePanel, Assistant, Guide, Model, Home, Question, Answer, Result, Finish, Teach, Settings, Network, WifiSetup, WifiList, WifiPass, Switch, Reset, Update};
 struct Card {
   int subject=0,row=0,reason=0;
 };
@@ -169,6 +169,9 @@ struct Study {
   FocusTimer focus;
   std::vector<QueuedAction> offlineQueue;
   int eyeRestSec=0,lastWrongSlot=0,lastConf=2;
+  std::string wifiTarget,wifiPass,wifiHint;
+  int wifiPage=0,kbMode=0;
+  bool wifiOpen=false;
   void pushOffline(const std::string &id,const std::string &json){
     if(id.empty()||json.empty())return;
     for(const auto &q:offlineQueue)if(q.id==id)return;

@@ -251,14 +251,31 @@ int main(){
   // EyeRest triggered during CustomDeck returns cleanly back to CustomDeck
   s.page=Page::Custom;s.eyeReturnPage=Page::Custom;s.eyeRestSec=0;s.page=Page::EyeRest;draw();
   f.navigate(s,A::EyeDone,0);assert(s.page==Page::Custom);
-  // v15 Phone SoftAP Wi-Fi Setup + Standalone DeepSeek Cloud AI UI checks
+  // v15 Phone SoftAP Wi-Fi Setup + On-Watch Wi-Fi Direct Scanner & Keyboard + DeepSeek Cloud AI UI checks
   f.paired=false;f.ip="";f.cloudAi=false;f.model=false;
   s.page=Page::Network;draw();
-  assert(f.contains(A::WifiSetup)&&f.contains(A::Clear)&&!f.contains(A::Update));
-  tap(205,342,A::WifiSetup);assert(s.page==Page::WifiSetup);
+  assert(f.contains(A::WifiScan)&&f.contains(A::WifiSetup)&&f.contains(A::Clear)&&!f.contains(A::Update));
+  tap(296,334,A::WifiSetup);assert(s.page==Page::WifiSetup);
   tap(205,424,A::Back);assert(s.page==Page::Network);
+  // On-watch Wi-Fi scan list + pagination + touch keyboard across all 4 modes
+  f.wifiList={{"Home-2.4G",-52,false},{"Guest-Open",-68,true},{"Lab-3",-72,false},{"Lab-4",-79,false},{"Lab-5",-83,false}};
+  tap(114,334,A::WifiScan);assert(s.page==Page::WifiList&&f.contains(A::WifiPage));
+  tap(205,454,A::WifiPage);assert(s.wifiPage==1&&f.contains(A::WifiPick0));
+  tap(205,454,A::WifiPage);assert(s.wifiPage==0);
+  tap(205,144,A::WifiPick0);assert(s.page==Page::WifiPass&&s.wifiTarget=="Home-2.4G"&&s.kbMode==0);
+  for(int m=0;m<4;m++){s.kbMode=m;draw();}
+  s.kbMode=0;draw();
+  // Tap '1','2','3' then too-short join check, then switch to 'abc' and finish 8-char password
+  tap(43,188,A::Key00);tap(97,188,A::Key01);tap(151,188,A::Key02);
+  assert(s.wifiPass=="123");
+  tap(338,52,A::WifiJoin);assert(s.page==Page::WifiPass&&!s.wifiHint.empty());
+  tap(348,118,A::KeyBack);assert(s.wifiPass=="12");
+  tap(313,410,A::Key26);assert(s.kbMode==1); // switch to 'abc'
+  for(int k=0;k<6;k++)tap(43+k*54,188,static_cast<A>(int(A::Key00)+k));
+  assert(s.wifiPass=="12abcdef");
+  tap(338,52,A::WifiJoin);assert(s.page==Page::Network);
   f.ip="192.168.43.18";f.cloudAi=true;f.model=true;draw();
-  assert(f.contains(A::WifiSetup)&&f.contains(A::Update)&&f.contains(A::Clear));
+  assert(f.contains(A::WifiScan)&&f.contains(A::WifiSetup)&&f.contains(A::Update)&&f.contains(A::Clear));
   s.page=Page::Home;draw();
   s.page=Page::Guide;draw();assert(f.contains(A::Ask)&&f.contains(A::Example));
   s.page=Page::Model;s.asking=false;

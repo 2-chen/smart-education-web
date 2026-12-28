@@ -385,6 +385,41 @@ public:
   const String &savedModel()const{return aiModel;}
   bool hasAiKey()const{return aiKey.length()>0;}
   void resumeWifi(){if(ssid.length()){failStreak=0;connectWifi();}}
+  void scanWifiList(Study &s,Face &face){
+    face.wifiList.clear();
+    WiFi.mode(WIFI_STA);
+    WiFi.disconnect(false,false);
+    int n=WiFi.scanNetworks(false,false,false,180);
+    if(n>0){
+      std::vector<int> idx(n);
+      for(int i=0;i<n;i++)idx[i]=i;
+      std::sort(idx.begin(),idx.end(),[](int a,int b){return WiFi.RSSI(a)>WiFi.RSSI(b);});
+      for(int i:idx){
+        String name=WiFi.SSID(i);
+        if(!name.length())continue;
+        std::string nm=name.c_str();
+        bool dup=false;
+        for(const auto &e:face.wifiList)if(e.ssid==nm){dup=true;break;}
+        if(!dup)face.wifiList.push_back({nm,int(WiFi.RSSI(i)),WiFi.encryptionType(i)==WIFI_AUTH_OPEN});
+        if(face.wifiList.size()>=12)break;
+      }
+    }
+    WiFi.scanDelete();
+    s.wifiPage=0;
+    face.wifiScanning=false;
+    if(ssid.length()&&s.page!=Page::WifiList&&s.page!=Page::WifiPass)connectWifi();
+  }
+  void connectDirect(Study &s,Face &face,const String &ns,const String &np){
+    if(!ns.length()||ns.length()>32||np.length()>63)return;
+    ssid=ns;pass=np;
+    prefs.putString("ssid",ssid);
+    prefs.putString("pw",pass);
+    failStreak=0;ntpStarted=false;ntpSynced=false;
+    WiFi.disconnect(false,false);
+    connectWifi();
+    face.status="正在连接 Wi-Fi";
+    s.page=Page::Network;
+  }
   void applyPortal(Study &s,Face &face,const String &ns,bool setSsid,const String &np,bool setPass,const String &nk,bool setKey,const String &nm,bool setModel){
     if(setSsid){ssid=ns;prefs.putString("ssid",ssid);}
     if(setPass){pass=np;prefs.putString("pw",pass);}
@@ -452,7 +487,7 @@ public:
         line="";
       }else if(line.length()<768)line+=c;
     }
-    if(s.page==Page::WifiSetup){
+    if(s.page==Page::WifiSetup||s.page==Page::WifiList||s.page==Page::WifiPass){
       instruments(s,face);
       return changed||face.battery!=battery||face.charging!=charging||oldTime!=face.time||oldStatus!=face.status;
     }
