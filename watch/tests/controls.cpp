@@ -162,7 +162,7 @@ int main(){
   assert(voiceCommand(1,.95f)==1&&voiceCommand(5,.92f)==5&&voiceCommand(2,.5f)==0&&voiceCommand(6,.99f)==0);
   s.page=Page::Question;assert(canVoiceCommand(s,true,false,false));
   // v7 offline-first policy, queue, streak and eye-rest checks
-  PolicyCache pol{21*60+30,7*60,1200,true};
+  PolicyCache pol{21*60+30,7*60,1200,-1,-1,true};
   assert(pol.inBedtime(22*3600)&&pol.inBedtime(6*3600)&&!pol.inBedtime(15*3600));
   f.paired=true;f.online=false;f.lock="";f.offlineReady=true;f.policy=pol;f.calendar={20260520,15*3600};
   assert(f.portableOffline()&&!f.blocked());
